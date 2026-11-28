@@ -191,3 +191,11 @@ label.boton{display:inline-block}
   .hoja table.tabla-fotos tr{break-inside:avoid}
   .hoja th{background:#d9d9d9!important;color:#000!important}
 }
+
+/* Accesibilidad por voz (1.9.0): panel en la pantalla de acceso */
+.acc{margin-top:1.2rem}.acc h2{margin:0 0 .5rem;font-size:1.15rem}
+.acc-grande{width:100%;font-size:1.15rem;min-height:3.4rem}
+.acc label{display:block;margin-top:.7rem}.acc select{width:100%}
+.acc .acc-chk{display:flex;gap:.5rem;align-items:center;font-weight:bold}
+.acc .acc-chk input{width:1.6rem;height:1.6rem}
+.voz-on .fab{bottom:5.6rem}

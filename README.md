@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.8.0)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.9.0)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -9,6 +9,7 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 - **Dictado por voz:** botón «🎙 Dictar» (Chrome o Edge, con internet y permiso de micrófono). Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. En cualquier celular también sirve el micrófono del teclado.
 
 ## Qué incluye
+- **Accesibilidad por voz (1.9.0):** en la pantalla de acceso, **«🎤 Usar EVAU con la voz»** enciende el control de toda la aplicación con la voz, pensado para celulares de uso con la pantalla estrellada (para no dejar a la vista un aparato atractivo con datos de la escuela). Ahí mismo se elige **dónde va el micrófono** (la parte de la pantalla que sí responde) y si es **grande**. Se dice «soy Ana» para elegir quién registra y «clave cero cero cero cero» para entrar (en pantalla se ven puntos, no los números). Dentro: «abre escuelas», «toca nuevo alumno», «escribe en observación» (con «coma», «punto» y «terminar dictado»), «elige Matutino en turno», «baja la pantalla», «lee la pantalla», «regresa» y todo lo de 🗣 Pedir. Lo que borra o reemplaza pide «sí, confirmar». Cuando un 🎙 Dictar de EVAU escucha, el control por voz espera y lo retoma al terminar. **Cuidado con la clave:** al decirla la escucha quien esté cerca y el navegador manda el audio a su servicio de reconocimiento; se recomienda cambiarla si alguien la oyó. La preferencia es de cada aparato (no viaja en el respaldo).
 - **Portada = la carpeta:** buscador y lista de alumnos.
 - **Registro de un toque:** el botón verde empieza a escuchar. La primera frase queda como actividad y el resto como observación. Marcas opcionales: logro, dificultad, apoyo brindado; área del plan y nivel de apoyo (ayuda total → independiente).
 - **Expediente:** registro cronológico, plan de intervención, informes, datos y documentos (consentimiento, plan, informe final anterior, etc.), evidencias y valoración opcional.
@@ -42,8 +43,8 @@ index.html              Aplicación completa (se genera; no editar a mano)
 manifest.webmanifest    Instalación en celular
 sw.js                   Funcionamiento sin internet (solo archivos de la app)
 icons/                  Iconos
-src/                    Código fuente: base.html, estilos.css, 01-nucleo.js, 02-pantallas.js, 03-expediente.js
-herramientas/           construir.py (une src/ en index.html), prueba.py (114 comprobaciones, simula el micrófono y dos dispositivos), muestras.py, iconos.py
+src/                    Código fuente: base.html, estilos.css, 00-voz-accesible.js (motor Voz Accesible 2.1), 01-nucleo.js a 07-apoyo.js, 08-accesibilidad.js
+herramientas/           construir.py (une src/ en index.html), prueba.py (114 comprobaciones, simula el micrófono y dos dispositivos), prueba_accesibilidad.py (21 comprobaciones del control por voz), muestras.py, iconos.py
 docs/                   QUE_HACE_EVAU.pdf, INSUMOS_REQUERIDOS.md, PROMPT_CONTINUIDAD.html, Ejemplo_Plan_de_intervencion.pdf, Ejemplo_Informe_corte_noviembre.pdf
 ```
 Para cambiar algo: editar `src/`, ejecutar `python3 herramientas/construir.py .` y subir la versión en `sw.js` (CACHE) y en `01-nucleo.js` (VERSION).

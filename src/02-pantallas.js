@@ -117,7 +117,7 @@ function pantallaAcceso() {
   <select id="quien">${DB.usuarios.map(u => `<option value="${u.id}">${esc(u.nombre)} — ${esc(CAT.roles[u.rol])}</option>`).join('')}</select>
   <label for="clave">Clave</label><input id="clave" type="password" inputmode="numeric" autocomplete="off">
   <p class="nota">Si no ha cambiado su clave, es 0000.</p>
-  <button type="submit" style="width:100%">Entrar</button></form></div>`;
+  <button type="submit" style="width:100%">Entrar</button></form>${panelAccesibilidad()}</div>`;
   $('form').onsubmit = async e => {
     e.preventDefault();
     const u = porId('usuarios', $('#quien').value);
@@ -125,6 +125,7 @@ function pantallaAcceso() {
     USUARIO = u;
     guardar('Inicio de sesión'); montar();
   };
+  activarPanelAcc(); if (prefAcc().voz) iniciarVozEVAU();
   $('#clave').focus();
 }
 const MENU = [['inicio', 'Alumnos'], ['grupos', 'Carpetas de grupo'], ['informes', 'Informes'], ['resumen', 'Resumen'], ['estadistica', 'Estadística'], ['escuelas', 'Escuelas'], ['ajustes', 'Ajustes']];
