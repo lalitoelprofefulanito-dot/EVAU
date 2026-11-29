@@ -1,10 +1,14 @@
 /*!
- * Voz Accesible 2.1: control por voz en español, en lenguaje natural, para cualquier página web.
+ * Voz Accesible 2.2: control por voz en español, en lenguaje natural, para cualquier página web.
  * Motor tomado de «Organizatones para Preguntones» y «NoteKiebres»
  * (Profr. Eduardo Kantún Martínez, con colaboración de IA). Licencia: úsese y adáptese libremente citando la fuente.
  *
  * Un solo archivo, sin dependencias. Usa el reconocimiento de voz del navegador (Chrome o Edge; necesita internet
  * y permiso para el micrófono). Funciona con una etiqueta script (src="voz-accesible.js"), pegado dentro de la página o como módulo (CommonJS/AMD).
+ *
+ * Novedades v2.2 (29/11/2026): la barra «Te escucho» es una franja de lado a lado con el micrófono dentro, y la página
+ *   se recorre su altura (opción reservar; variables CSS --va-arriba y --va-abajo para apps de alto fijo). Los avisos se
+ *   leen dentro de la franja en lugar de flotar sobre la página.
  *
  * Novedades v2.1 (auditoría del 28/11/2026):
  *   - No obedece lo que la propia página dice en voz alta (eco del lector), ni frases que Android entrega repetidas.
@@ -56,6 +60,7 @@
     recordar: null,               // clave de localStorage: si se da, recuerda si el micrófono quedó encendido y lo vuelve a encender al abrir
     alCambiar: null,              // function(encendido) cada vez que se prende o se apaga
     mascara: null,                // function(texto) -> texto que se muestra en pantalla (para no mostrar claves dichas en voz alta)
+    reservar: true,               // recorre la página la altura de la franja «Te escucho»; con false, la app usa las variables CSS --va-arriba y --va-abajo
     sinConfirmar: null,           // selector de botones que ya son el paso de confirmación de la aplicación (no se vuelve a preguntar)
     zona: null,                   // función que devuelve el elemento donde buscar controles
     excluir: '[data-voz-ignorar]',// controles que la voz no debe tocar
@@ -420,31 +425,39 @@
     '#va-mic:focus-visible{outline:3px solid #FFC107;outline-offset:3px}' +
     '#va-mic.on{background:var(--va-on);animation:va-pulso 1.4s infinite}' +
     '@keyframes va-pulso{50%{box-shadow:0 0 0 8px rgba(198,40,40,.25)}}' +
-    '#va-barra{position:fixed;left:8px;bottom:12px;right:80px;max-width:620px;z-index:2147482999;display:flex;align-items:center;gap:10px;background:#fff;color:#151515;border:3px solid var(--va-on);border-radius:16px;padding:6px 10px;box-shadow:0 4px 0 rgba(0,0,0,.15);font:16px/1.3 system-ui,Arial,sans-serif}' +
+    /* la barra «Te escucho» es una franja de lado a lado; el micrófono queda dentro de ella y la página se recorre su altura */
+    '#va-barra{position:fixed;left:0;right:0;bottom:0;z-index:2147482999;box-sizing:border-box;min-height:72px;display:flex;align-items:center;gap:10px;background:#fff;color:#151515;border-top:3px solid var(--va-on);padding:6px 84px 6px 14px;box-shadow:0 -2px 8px rgba(0,0,0,.12);font:16px/1.3 system-ui,Arial,sans-serif}' +
     '#va-barra[hidden]{display:none}' +
     '#va-barra small{color:#555;font-size:13px}' +
     '#va-barra .va-t{flex:1;min-width:0;font-style:italic;color:#1565C0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '#va-barra .va-t.va-msg{font-style:normal;font-weight:bold;color:inherit;white-space:normal}' +
     '#va-barra .va-p{width:14px;height:14px;border-radius:50%;background:var(--va-on);flex:none;animation:va-pulso 1.4s infinite}' +
-    '#va-barra button{font:inherit;font-size:15px;border:2px solid #151515;background:#fff;color:#151515;border-radius:10px;padding:4px 10px;cursor:pointer;min-height:36px}' +
+    '#va-barra button{font:inherit;font-size:15px;border:2px solid #151515;background:#fff;color:#151515;border-radius:10px;padding:4px 10px;cursor:pointer;min-height:36px;flex:none}' +
     '#va-barra button.va-rojo{border-color:var(--va-on);color:var(--va-on)}' +
     '#va-aviso{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:2147483001;background:#151515;color:#fff;border-radius:12px;padding:9px 14px;font:bold 15px system-ui,Arial,sans-serif;max-width:min(560px,90vw);text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}' +
     '#va-aviso.ver{opacity:1}' +
     '#va-badges{position:fixed;inset:0;pointer-events:none;z-index:2147483003}' +
     '#va-badges .va-badge{position:fixed;background:#FFC107;color:#151515;border:2px solid #151515;border-radius:8px;padding:1px 6px;font:bold 13px/1.2 system-ui,Arial,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.35)}' +
-    '#va-ayuda{position:fixed;inset:0;z-index:2147483002;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:10px 10px 76px}' +
+    '#va-ayuda{position:fixed;inset:0;z-index:2147483002;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:calc(10px + var(--va-arriba,0px)) 10px calc(10px + var(--va-abajo,0px))}' +
     '#va-ayuda[hidden]{display:none}' +
     '#va-ayuda .va-dlg{background:#fff;color:#151515;border-radius:16px;border:4px solid var(--va-c);width:min(680px,100%);max-height:100%;overflow:auto;padding:16px 18px 0;font:16px/1.5 system-ui,Arial,sans-serif}' +
     '#va-ayuda h2{margin:0 0 8px;font-size:22px}' +
     '#va-ayuda ul{padding-left:20px}' +
     '#va-ayuda .va-acts{position:sticky;bottom:0;background:#fff;display:flex;justify-content:flex-end;padding:10px 0 14px;border-top:1px solid #ddd}' +
     '#va-ayuda .va-acts button{font:bold 16px system-ui,Arial,sans-serif;background:var(--va-c);color:#fff;border:0;border-radius:10px;padding:10px 18px;cursor:pointer}' +
-    '@media (max-width:700px){#va-mic{width:48px;height:48px;right:8px;bottom:8px}#va-barra{left:6px;right:62px;bottom:8px;gap:6px;padding:4px 6px;border-width:2px;flex-wrap:nowrap}' +
-    '#va-barra small{display:none}#va-barra .va-n{font-size:14px;white-space:nowrap}#va-barra button{font-size:14px;min-height:32px;padding:2px 8px}#va-aviso{bottom:64px}#va-ayuda .va-dlg{font-size:15px;padding:12px 14px 0}' +
-    '#va-mic.va-izq{left:8px}#va-barra.va-izq{left:62px;right:6px}#va-barra.va-g{left:6px;right:6px;bottom:92px}#va-mic.va-g{width:72px;height:72px}#va-barra.va-arr{top:8px;bottom:auto}#va-barra.va-arr.va-g{top:88px;bottom:auto}#va-aviso.va-arr{top:64px;bottom:auto}}' +
-    '#va-mic.va-izq{right:auto;left:12px}#va-mic.va-arr{bottom:auto;top:12px}#va-mic.va-g{width:76px;height:76px}#va-mic.va-g svg{width:36px;height:36px}' +
-    '#va-barra.va-arr{bottom:auto;top:12px}#va-barra.va-arr.va-g{top:96px;bottom:auto}#va-aviso.va-arr{bottom:auto;top:84px}' +
-    '#va-barra.va-izq{left:80px;right:8px}#va-barra.va-g{left:8px;right:8px;bottom:96px}#va-barra.va-izq.va-g{left:8px;right:8px}' +
-    '@media print{#va-mic,#va-barra,#va-aviso,#va-ayuda,#va-badges{display:none!important}}' +
+    '#va-mic{right:8px;bottom:8px}#va-mic.va-izq{right:auto;left:8px}#va-mic.va-arr{bottom:auto;top:8px}#va-mic.va-g{width:76px;height:76px}#va-mic.va-g svg{width:36px;height:36px}' +
+    '#va-barra.va-izq{padding:6px 14px 6px 84px}#va-barra.va-arr{bottom:auto;top:0;border-top:0;border-bottom:3px solid var(--va-on);box-shadow:0 2px 8px rgba(0,0,0,.12)}' +
+    '#va-barra.va-g{min-height:92px;padding-right:104px}#va-barra.va-g.va-izq{padding-right:14px;padding-left:104px}' +
+    '#va-aviso{bottom:calc(12px + var(--va-abajo,0px))}#va-aviso.va-arr{bottom:auto;top:calc(12px + var(--va-arriba,0px))}' +
+    '@media (max-width:700px){#va-mic{width:48px;height:48px}#va-mic.va-g{width:72px;height:72px}' +
+    '#va-barra{min-height:64px;gap:6px;padding:4px 64px 4px 8px;border-width:2px}#va-barra.va-izq{padding:4px 8px 4px 64px}' +
+    '#va-barra.va-g{min-height:88px;padding-right:88px}#va-barra.va-g.va-izq{padding-right:8px;padding-left:88px}' +
+    '#va-barra small{display:none}#va-barra .va-n{font-size:14px;white-space:nowrap;flex:1}#va-barra button{font-size:14px;min-height:32px;padding:2px 8px}#va-ayuda .va-dlg{font-size:15px;padding:12px 14px 0}' +
+    /* en celular lo que se oye y los avisos van en su propio renglón, a todo lo ancho de la franja */
+    '#va-barra{flex-wrap:wrap;align-content:center;row-gap:2px}#va-barra .va-t{order:9;flex:1 0 100%;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14px}#va-barra .va-t:empty{display:none}}' +
+    /* espacio reservado: la página no queda debajo de la franja (las apps de alto fijo usan --va-arriba y --va-abajo) */
+    'html.va-reserva{padding-top:var(--va-arriba,0px);padding-bottom:var(--va-abajo,0px);scroll-padding-top:var(--va-arriba,0px);scroll-padding-bottom:var(--va-abajo,0px)}' +
+    '@media print{#va-mic,#va-barra,#va-aviso,#va-ayuda,#va-badges{display:none!important}html.va-reserva{padding:0!important}}' +
     '@media (prefers-color-scheme:dark){#va-barra,#va-ayuda .va-dlg,#va-ayuda .va-acts{background:#16213F;color:#E6EBF7}#va-barra button{background:#16213F;color:#E6EBF7;border-color:#E6EBF7}#va-barra small{color:#B8C2DA}}';
   var ICONO = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>';
 
@@ -484,19 +497,38 @@
     if (br) br.classList.toggle('va-arr', /arriba/.test(pos));
     var av = $('#va-aviso'); if (av) av.classList.toggle('va-arr', /arriba/.test(pos));
   }
+  /* la altura real de la franja se publica en --va-arriba / --va-abajo para que la página se recorra */
+  var franjaObs = null;
+  function medirFranja() {
+    var b = $('#va-barra'), h = b && !b.hidden ? Math.ceil(b.getBoundingClientRect().height) : 0, arr = b && b.classList.contains('va-arr');
+    var r = document.documentElement;
+    r.style.setProperty('--va-arriba', (arr ? h : 0) + 'px'); r.style.setProperty('--va-abajo', (arr ? 0 : h) + 'px');
+    r.classList.toggle('va-reserva', !!OPC.reservar && h > 0);
+    r.classList.toggle('va-franja', h > 0);
+  }
   function barra() {
     var b = $('#va-barra'), m = $('#va-mic'); if (!b) return;
     if (m) { m.classList.toggle('on', VZ.on); m.setAttribute('aria-pressed', VZ.on ? 'true' : 'false'); }
-    b.hidden = !VZ.on; if (!VZ.on) return;
+    if (!franjaObs && typeof ResizeObserver !== 'undefined') { franjaObs = new ResizeObserver(medirFranja); franjaObs.observe(b); }
+    b.hidden = !VZ.on; if (!VZ.on) { medirFranja(); return; }
     var T = OPC.textos;
     b.innerHTML = VZ.modo === 'dictado'
       ? '<span class="va-p"></span><span class="va-n"><b>' + esc(T.dictando) + ': ' + esc(VZ.destN) + '</b><br><small>' + esc(T.pistaDictado) + '</small></span><span class="va-t">' + esc(VZ.txt) + '</span><button type="button" data-va="listo">' + esc(T.listo) + '</button>'
       : '<span class="va-p"></span><span class="va-n"><b>' + esc(T.escucho) + '</b><br><small>' + esc(T.pista) + '</small></span><span class="va-t">' + esc(enmascara(VZ.txt)) + '</span><button type="button" data-va="ayuda">' + esc(T.ayuda) + '</button><button type="button" class="va-rojo" data-va="apagar">' + esc(T.apagar) + '</button>';
+    medirFranja();
   }
   var avisoT = 0;
   function aviso(t, ms) {
-    var a = $('#va-aviso'); if (!a) return; a.textContent = t; a.classList.add('ver');
-    clearTimeout(avisoT); avisoT = setTimeout(function () { a.classList.remove('ver'); }, ms || 2600);
+    var a = $('#va-aviso'); if (!a) return;
+    var bt = $('#va-barra'), vt = bt && !bt.hidden && bt.querySelector('.va-t');
+    clearTimeout(avisoT);
+    if (vt) { // con la franja visible, el aviso se lee en ella y no tapa la página
+      a.classList.remove('ver'); vt.textContent = t; vt.classList.add('va-msg');
+      avisoT = setTimeout(function () { var v = $('#va-barra .va-t'); if (v && v.classList.contains('va-msg')) { v.classList.remove('va-msg'); v.textContent = ''; } }, ms || 2600);
+    } else {
+      a.textContent = t; a.classList.add('ver');
+      avisoT = setTimeout(function () { a.classList.remove('ver'); }, ms || 2600);
+    }
     // Evita pisar lectores de pantalla externos salvo que leerRespuestas esté explícitamente activo
     if (OPC.leerRespuestas && !(window.speechSynthesis && speechSynthesis.speaking)) decir(t);
   }
@@ -584,6 +616,7 @@
       }
       fin = depurarFinal(fin.trim());
       var e = $('#va-barra .va-t');
+      if (e) e.classList.remove('va-msg');
       if (e) e.textContent = enmascara((VZ.modo === 'dictado' ? VZ.txt + ' ' : '') + (fin || tmp));
       if (fin) oir(fin);
       else if (VZ.modo === 'dictado' && tmp) { clearTimeout(VZ.tm); VZ.tm = setTimeout(finDictado, OPC.tiempoDictado); }
@@ -1067,11 +1100,12 @@
 
   function configurar(o) {
     Object.keys(o || {}).forEach(function (k) { if (k !== 'textos' && k !== 'comandos') OPC[k] = o[k]; });
-    if (o && ('posicion' in o || 'tamano' in o)) ubicarMic();
+    if (o && ('posicion' in o || 'tamano' in o)) { ubicarMic(); medirFranja(); }
+    if (o && 'reservar' in o) medirFranja();
     return api;
   }
   var api = {
-    version: '2.1', configurar: configurar,
+    version: '2.2', configurar: configurar,
     iniciar: iniciar, encender: encender, apagar: apagar, alternar: alternar, pausar: pausar, reanudar: reanudar,
     oir: oir, ejecutar: ejecutar, describirPantalla: describirPantalla,
     agregarComando: agregarComando, ayuda: ayuda, aviso: aviso, decir: decir,

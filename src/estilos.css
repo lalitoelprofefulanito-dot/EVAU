@@ -198,4 +198,7 @@ label.boton{display:inline-block}
 .acc label{display:block;margin-top:.7rem}.acc select{width:100%}
 .acc .acc-chk{display:flex;gap:.5rem;align-items:center;font-weight:bold}
 .acc .acc-chk input{width:1.6rem;height:1.6rem}
-.voz-on .fab{bottom:5.6rem}
+/* con la franja «Te escucho» la página se recorre su altura (lo hace el motor); aquí se acomodan los elementos fijos */
+.fab{bottom:calc(1rem + var(--va-abajo,0px))}
+nav.menu{top:var(--va-arriba,0px)}
+@media screen{.velo{padding-top:calc(1rem + var(--va-arriba,0px));padding-bottom:calc(1rem + var(--va-abajo,0px))}}

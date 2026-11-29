@@ -1,5 +1,5 @@
-/* ---------- Accesibilidad por voz (1.9.0) ----------
-   Toda la aplicación se puede manejar con la voz (motor Voz Accesible 2.1, en 00-voz-accesible.js).
+/* ---------- Accesibilidad por voz (1.9.0; 1.9.1: franja que no tapa la página) ----------
+   Toda la aplicación se puede manejar con la voz (motor Voz Accesible 2.2, en 00-voz-accesible.js).
    Se activa desde la pantalla de acceso, antes de entrar: así sirve en celulares de uso con la pantalla
    estrellada, donde hay zonas que no responden al tacto. Ahí mismo se elige dónde va el micrófono y su tamaño.
    La preferencia es de cada aparato (localStorage), no viaja en el respaldo.
@@ -92,7 +92,7 @@ function iniciarVozEVAU() {
     sinConfirmar: '.velo [data-ok]',   // el botón rojo de «Confirmar» de EVAU ya es la confirmación
     patronPeligroso: /\b(eliminar|elimina|borrar|borra|quitar|quita|suprimir|vaciar|reemplazar todo|restablecer|volver a 0000|descartar)\b/,
     inicio: location.pathname.replace(/[^/]*$/, '') + '#inicio',
-    alCambiar: on => { const q = prefAcc(); q.voz = on; guardarAcc(q); pintarBotonAcc(on); document.documentElement.classList.toggle('voz-on', on); },
+    alCambiar: on => { const q = prefAcc(); q.voz = on; guardarAcc(q); pintarBotonAcc(on); },
     alNoEntender: t => pedirAEVAU(t),
     ayudaExtra: [
       ['Al entrar', ['soy Ana', 'clave cero cero cero cero', 'elige a Ana en quién registra']],
