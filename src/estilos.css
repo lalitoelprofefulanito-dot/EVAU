@@ -226,3 +226,23 @@ nav.menu{top:var(--va-arriba,0px)}
  .fila>:is(button,a.boton,select,input,label){flex:1 1 auto}
  .caja>:is(button,a.boton),main>:is(button,a.boton):not(.fab),.voz-caja>button{display:block;width:100%}
 }
+/* 1.11.0: en celular ninguna tabla ni pestaña se sale de la pantalla. Las que no caben se leen como fichas (cada dato con el nombre
+   de su columna); la de estadística, que es una cuadrícula de números, se desliza dentro de su recuadro con la primera
+   columna fija. Las tarjetas impares del resumen ocupan el renglón completo. Los documentos (.hoja) no cambian. */
+@media screen and (max-width:600px){
+ table.fichas,table.fichas tbody,table.fichas tr,table.fichas td,table.fichas th{display:block;width:auto!important}
+ table.fichas tr:first-child:not(:has(td)){display:none}
+ table.fichas tr{border:2px solid #CFD8DC;border-radius:12px;margin:0 0 .6rem;padding:.4rem .7rem}
+ table.fichas td,table.fichas th{border:0;padding:.15rem 0;text-align:left}
+ table.fichas td[data-th]::before{content:attr(data-th) ": ";font-weight:bold;color:#455A64}
+ table.fichas td:first-child{font-weight:bold}
+ table.fichas td:first-child::before{content:none}
+ .tabla-scroll{max-width:100%}
+ .tabla-scroll th:first-child,.tabla-scroll td:first-child{position:sticky;left:0;z-index:1;background:inherit}
+ .tabla-scroll tr>:first-child{background:#fff}
+ .tabla-scroll tr:first-child>:first-child{background:var(--azul)}
+ .tarjetas>:last-child:nth-child(odd){grid-column:1/-1}
+ /* las 9 pestañas del expediente se ven todas, en renglones, en lugar de esconderse a la derecha */
+ .pestanas{flex-wrap:wrap;overflow:visible;border-bottom:0}
+ .pestanas a{flex:1 1 auto;text-align:center;border-bottom:2px solid var(--azul);border-radius:.5rem;padding:.45rem .5rem}
+}

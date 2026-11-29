@@ -26,6 +26,7 @@ function panelAccesibilidad() {
   return `<section class="caja acc" aria-labelledby="acc-t"><h2 id="acc-t">♿ Accesibilidad</h2>
   <button type="button" id="acc-voz" class="${p.voz ? '' : 'sec'} acc-grande" aria-pressed="${p.voz}">${p.voz ? '🎤 Control por voz: encendido' : '🎤 Usar EVAU con la voz'}</button>
   <p class="nota">${hay ? 'Para celulares con la pantalla dañada o para no tocarla: todo se pide hablando. Diga «soy» y su nombre, y luego «clave» y sus números uno por uno.' : 'Este navegador no tiene reconocimiento de voz: abra EVAU en Chrome o Edge.'}</p>
+  <button type="button" id="acc-ordenes" class="sec acc-grande">📋 Ver todas las órdenes de voz</button>
   <label for="acc-pos">Lugar del micrófono (elija una parte de la pantalla que sí responda)</label>
   <select id="acc-pos">${POSICIONES.map(([v, t]) => `<option value="${v}"${p.pos === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
   <label class="acc-chk"><input type="checkbox" id="acc-tam"${p.tam === 'grande' ? ' checked' : ''}> Micrófono grande</label>
@@ -39,6 +40,7 @@ function panelAccesibilidad() {
 function activarPanelAcc() {
   const b = $('#acc-voz'); if (!b) return;
   b.onclick = () => { iniciarVozEVAU(); VozAccesible.alternar(); };
+  $('#acc-ordenes').onclick = () => { iniciarVozEVAU(); VozAccesible.ayuda(); };
   $('#acc-pos').onchange = e => { const p = prefAcc(); p.pos = e.target.value; guardarAcc(p); VozAccesible.configurar({ posicion: p.pos }); };
   $('#acc-tam').onchange = e => { const p = prefAcc(); p.tam = e.target.checked ? 'grande' : 'normal'; guardarAcc(p); VozAccesible.configurar({ tamano: p.tam }); };
 }

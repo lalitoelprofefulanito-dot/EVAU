@@ -538,3 +538,18 @@ function vAjustes(v) {
   $('#demo').onclick = () => confirmar('Cargar los datos de ejemplo reemplaza toda la información actual.', async () => { const uu = USUARIO.id; await borrarArchivos(); cargarEjemplo(); USUARIO = porId('usuarios', uu) || DB.usuarios[0]; await guardar('Carga de datos de ejemplo'); location.hash = '#inicio'; montar(); });
   $('#borrar').onclick = () => confirmar('Se borrará TODA la información y las evidencias de este dispositivo. No se puede deshacer. Descargue antes un respaldo.', async () => { await borrarArchivos(); DB = estadoVacio(); calcularHuellas(); USUARIO = DB.usuarios[0]; await guardar('Borrado total'); location.hash = '#inicio'; montar(); }, 'Sí, borrar todo');
 }
+
+/* 1.11.0: en celular, la tabla que no cabe a lo ancho (fuera de los documentos) se vuelve fichas con el nombre de cada columna */
+function tablasEnFichas() {
+  if (!matchMedia('(max-width:600px)').matches) return;
+  document.querySelectorAll('main table:not(.fichas)').forEach(t => {
+    if (t.closest('.hoja,.tabla-scroll') || !t.rows.length) return;
+    const caja = t.parentElement; if (t.scrollWidth <= caja.clientWidth + 2) return;
+    const H = [...t.rows[0].cells].map(c => c.tagName === 'TH' ? c.textContent.trim() : '');
+    if (H.filter(Boolean).length < 2) return;
+    [...t.rows].slice(1).forEach(r => [...r.cells].forEach((c, i) => { if (H[i] && c.tagName === 'TD') c.dataset.th = H[i]; }));
+    t.classList.add('fichas');
+  });
+}
+new MutationObserver(() => { clearTimeout(tablasEnFichas.t); tablasEnFichas.t = setTimeout(tablasEnFichas, 80); }).observe(document.documentElement, { childList: true, subtree: true });
+addEventListener('resize', () => { clearTimeout(tablasEnFichas.t); tablasEnFichas.t = setTimeout(tablasEnFichas, 150); });

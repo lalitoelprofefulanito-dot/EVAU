@@ -75,10 +75,10 @@
     alOir: null,                  // function(texto) cada vez que oye una frase final
     textos: {
       escucho: 'Te escucho',
-      pista: 'Di una orden. Di «ayuda» para ver ejemplos.',
+      pista: 'Di una orden, por ejemplo «baja la pantalla». «Qué decir» muestra todas.',
       dictando: 'Dictando en',
       pistaDictado: 'Habla con calma. Di «terminar dictado» o «listo ya» al acabar.',
-      ayuda: 'Ayuda', apagar: 'Apagar', listo: 'Listo', entendido: 'Entendido',
+      ayuda: '📋 Qué decir', apagar: 'Apagar', listo: 'Listo', entendido: 'Entendido',
       noEntendi: 'No entendí «{t}». Di «ayuda» para ver ejemplos.',
       sinNavegador: 'El micrófono necesita Google Chrome o Microsoft Edge, con internet.',
       sinPermiso: 'Permite el micrófono en el navegador (el ícono junto a la dirección) y vuelve a tocar el micrófono.',
@@ -556,12 +556,12 @@
 
   /* ------------------------------------------------------------------ ayuda */
   var AYUDA_BASE = [
+    ['Bajar y subir la pantalla', ['baja la pantalla', 'bájale tantito', 'más abajo', 'sube la pantalla', 'más arriba', 'hasta abajo', 'hasta arriba']],
     ['Tocar cualquier botón por su nombre', ['toca guardar', 'abre Ajustes', 'elige México en país', 'marca acepto']],
     ['Cuando hay varios botones iguales', ['toca eliminar', 'el dos']],
     ['Escribir', ['escribe Juan Pérez en nombre', 'pon 25 en edad', 'borra el campo correo']],
     ['Dictado largo con puntuación y corrección', ['escribe en comentarios', 'coma', 'punto', 'nueva línea', 'borra la última palabra', 'terminar dictado']],
-    ['Desplazar la pantalla', ['baja la pantalla', 'sube la pantalla', 'scroll down', 'scroll up', 'baja un poco', 'hasta abajo', 'hasta arriba']],
-    ['Moverte', ['regresa', 've al inicio', 'adelante', 'recarga la página']],
+    ['Moverte', ['regresa', 'regresa a la página anterior', 've al inicio', 'adelante', 'recarga la página']],
     ['Ventanas y confirmaciones', ['entendido', 'cerrar', 'sí confirmar', 'cancelar']],
     ['Leer en voz alta', ['lee la pantalla', 'lee esto', 'calla']],
     ['Control', ['otra vez', 'apaga el micrófono', 'ayuda']]
@@ -573,8 +573,9 @@
       cont.addEventListener('click', function (e) { if (e.target === cont || e.target.closest('[data-va="cerrar"]')) cerrarAyuda(); });
       document.body.appendChild(cont);
     }
-    var grupos = AYUDA_EXTRA.concat(AYUDA_BASE);
+    var grupos = AYUDA_EXTRA.concat(AYUDA_BASE.slice(1));
     COMANDOS.forEach(function (c) { if (c.ejemplos && c.ejemplos.length && !c.enAyuda) grupos.unshift([c.nombre || 'Comando', c.ejemplos]); });
+    grupos.unshift(AYUDA_BASE[0]); // moverse por la pantalla va siempre primero
     cont.innerHTML = '<div class="va-dlg" role="dialog" aria-modal="true" aria-labelledby="va-ay-t"><h2 id="va-ay-t">Órdenes de voz</h2>' +
       '<p>Toca el micrófono y habla como le hablarías a una persona. Puedes decir «por favor» y encadenar órdenes con «y luego».</p><ul>' +
       grupos.map(function (g) { return '<li><b>' + esc(g[0]) + ':</b> ' + g[1].map(function (x) { return '«' + esc(x) + '»'; }).join(', ') + '.</li>'; }).join('') +
@@ -775,20 +776,55 @@
     var ay = $('#va-ayuda'); if (ay && !ay.hidden) return ay.querySelector('.va-dlg');
     return document.scrollingElement || document.documentElement;
   }
+  /* 2.3: moverse como se le pide a una persona: «baja la pantalla», «bájale tantito», «más arriba», «hasta abajo»,
+     «regresa a la página anterior». Solo actúa si la frase no nombra otra cosa («baja el volumen» no desplaza). */
+  var MV_RELLENO = {}; ('la el lo los las de del a al hacia para mas un una poco poquito tantito ligeramente mucho bastante harto pantalla pagina hoja vista ' +
+    've ir vete quiero ver muestrame ensename me que por favor hasta todo toda en esta este donde estaba sigue ahi y lista texto').split(' ').forEach(function (w) { MV_RELLENO[w] = 1; });
+  var MV_ABAJO = /^(baja|bajale|bajala|bajar|bajando|vaya|abajo|desliza|deslizate|desplaza|desplazate|desplazar|scroll|scrol|escrol|desciende|descender|down)$/,
+    MV_ARRIBA = /^(sube|subele|subela|subir|subiendo|arriba|asciende|up)$/,
+    MV_ATRAS = /^(regresa|regresar|regresate|regresame|atras|vuelve|volver|vuelvete|anterior)$/,
+    MV_FIN = /^(final|fondo|principio|comienzo)$/;
+  function mvLee(s) {
+    var W = s.split(' ').filter(Boolean), r = { ab: 0, ar: 0, at: 0, W: W };
+    if (!W.length || W.length > 9) return null;
+    for (var i = 0; i < W.length; i++) {
+      var w = W[i];
+      if (MV_ABAJO.test(w)) r.ab++; else if (MV_ARRIBA.test(w)) r.ar++; else if (MV_ATRAS.test(w)) r.at++;
+      else if (!MV_RELLENO[w] && !MV_FIN.test(w)) return null;
+    }
+    r.fin = /\b(hasta abajo|al final|hasta el final|al fondo|hasta el fondo|todo abajo)\b/.test(s) || (/\bfinal\b/.test(s) && !r.ar);
+    r.ini = /\b(hasta arriba|al principio|hasta el principio|al comienzo|todo arriba)\b/.test(s);
+    return r;
+  }
+  function zonaMayor() {
+    var d = document.scrollingElement || document.documentElement;
+    if (d.scrollHeight > innerHeight + 4) return d;
+    var mejorEl = null, mx = 0;
+    [].slice.call(document.querySelectorAll('body *')).forEach(function (e) {
+      if (e.closest && e.closest('#va-barra,#va-mic')) return;
+      var extra = e.scrollHeight - e.clientHeight;
+      if (extra > 8 && e.clientHeight > 120 && /(auto|scroll)/.test(getComputedStyle(e).overflowY) && extra > mx) { mx = extra; mejorEl = e; }
+    });
+    return mejorEl || d;
+  }
   function vozScroll(s) {
-    var pant = /\b(pantalla|pagina|hoja|vista|texto|lista|scroll|scrol|escrol|desplaza|desplazate|desplazar)\b/.test(s);
-    var corto = s.split(' ').length <= 4;
-    var abajo = /\b(scroll down|scrolldown|scroll abajo|baja|bajale|bajar|bajala|abajo|desciende|descender|avanza|avanzale|siguiente pantalla|down)\b/.test(s);
-    var arriba = /\b(scroll up|scrollup|scroll arriba|sube|subele|subir|subela|arriba|asciende|up)\b/.test(s);
-    var finA = /\b(hasta abajo|hasta el final|al final|del todo abajo|hasta el fondo|al fondo|todo abajo)\b/.test(s);
-    var finR = /\b(hasta arriba|al principio|al inicio de la pagina|del todo arriba|todo arriba|hasta el inicio)\b/.test(s);
-    if (!(abajo || arriba || finA || finR)) return false;
-    if (!pant && !(corto && /^(baja|sube|mas abajo|mas arriba|sigue bajando|sigue subiendo|baja mas|sube mas|baja un poco|sube un poco|baja mucho|sube mucho|scroll|scroll down|scroll up|hasta abajo|hasta arriba|ve hasta abajo|ve hasta arriba|al final|al principio|pagina abajo|pagina arriba)$/.test(s))) return false;
-    var z = zonaScroll(), doc = z === document.scrollingElement || z === document.documentElement;
-    var alto = doc ? innerHeight : z.clientHeight;
-    if (finA || finR) { z.scrollTo({ top: finA ? z.scrollHeight : 0, behavior: 'smooth' }); aviso(finA ? 'Hasta abajo' : 'Hasta arriba', 1200); return true; }
-    var f = /\b(un poco|poquito|poquitito|tantito|ligeramente)\b/.test(s) ? 0.3 : /\b(mucho|bastante|harto)\b/.test(s) ? 1 : 0.7;
-    z.scrollBy({ top: (abajo && !arriba ? 1 : -1) * alto * f, behavior: 'smooth' });
+    var r = mvLee(s);
+    if (!r || r.at && !r.ab && !r.ar && !r.fin && !r.ini) return false;
+    if (!(r.ab || r.ar || r.fin || r.ini)) return false;
+    var z = zonaScroll(); if (z === (document.scrollingElement || document.documentElement)) z = zonaMayor();
+    var doc = z === document.scrollingElement || z === document.documentElement, alto = doc ? innerHeight : z.clientHeight;
+    if (r.fin || r.ini) { z.scrollTo({ top: r.fin ? z.scrollHeight : 0, behavior: 'smooth' }); aviso(r.fin ? 'Hasta abajo' : 'Hasta arriba', 1200); return true; }
+    var f = /\b(un poco|poquito|tantito|ligeramente)\b/.test(s) ? 0.3 : /\b(mucho|bastante|harto)\b/.test(s) ? 1 : 0.7;
+    var dir = r.ab && !r.ar ? 1 : r.ar && !r.ab ? -1 : (r.W.indexOf('arriba') > -1 ? -1 : 1);
+    z.scrollBy({ top: dir * alto * f, behavior: 'smooth' });
+    return true;
+  }
+  function vozAtras(s) {
+    var r = mvLee(s);
+    if (!r || !r.at || r.ab || r.ar || r.fin || r.ini || /\b(inicio|principio)\b/.test(s)) return false;
+    var vb = controles().filter(function (b) { return /^(volver|regresar|atras|anterior|←|‹|<)(\b|$)/.test(nrm(nombreDe(b)).replace(/^[^a-z←‹<]+/, '')) || /^[←‹]/.test(nombreDe(b).trim()); })[0];
+    if (vb) { ejecutarClicSeguro(vb, s, false); return true; }
+    if (history.length > 1) history.back(); else aviso('No hay a dónde regresar.', 1800);
     return true;
   }
 
@@ -870,7 +906,9 @@
       limpiarBadges();
     }
 
-    // 1) comandos propios de la aplicación
+    // 1) desplazarse o regresar: van antes que todo porque la frase no nombra nada más
+    if (vozScroll(s) || vozAtras(s)) return;
+    // 2) comandos propios de la aplicación
     for (var i = 0; i < COMANDOS.length; i++) {
       var c = COMANDOS[i], m = null;
       if (c.patron instanceof RegExp) m = s.match(c.patron);
@@ -878,9 +916,9 @@
       else if (typeof c.patron === 'function') m = c.patron(s, t) ? [s] : null;
       if (m) { try { if (c.hacer(m, s, t) !== false) return; } catch (e) { console.error('[VozAccesible]', e); return; } }
     }
-    // 2) comandos generales
+    // 3) comandos generales
     if (base(s, t)) return;
-    // 3) otra inteligencia
+    // 4) otra inteligencia
     if (typeof OPC.ia === 'function') {
       aviso('Pensando…', 1500);
       Promise.resolve(OPC.ia(t, describirPantalla())).then(function (r) {
@@ -910,7 +948,7 @@
   function base(s, t) {
     // micrófono y ayuda
     if (/^(apaga|apagar|desactiva|cierra|quita)( el)? (microfono|micro|mic)$|^(deja de escuchar|ya no escuches|silencio microfono)$/.test(s)) { apagar(); return true; }
-    if (/^(ayuda|que puedo decir|que puedo hacer|comandos|ordenes|como funciona|instrucciones)$/.test(s)) { ayuda(); return true; }
+    if (/^(ayuda|que puedo decir|que puedo hacer|que digo|que decir|que le digo|comandos|ordenes|ordenes de voz|comandos de voz|como funciona|instrucciones)$/.test(s)) { ayuda(); return true; }
     if (/^(otra vez|de nuevo|repite|repitelo)$/.test(s)) { if (VZ.ult) unaOrden(VZ.ult, true); return true; }
     // ventanas
     if (/^(entendido|cerrar|cierra|cierra la ventana|cierra esto|cancelar|cancela|aceptar|acepta|ok|listo|salir|sal)$/.test(s)) {
@@ -930,15 +968,7 @@
         return true;
       }
     }
-    // desplazar
-    if (vozScroll(s)) return true;
     // moverse
-    if (/^(regresa|regresar|atras|ve atras|vuelve|volver|anterior|pagina anterior|regresame)$/.test(s)) {
-      var vb = controles().filter(function (b) { return /^(volver|regresar|atras|anterior|←|‹|<)(\b|$)/.test(nrm(nombreDe(b)).replace(/^[^a-z←‹<]+/, '')) || /^[←‹]/.test(nombreDe(b).trim()); })[0];
-      if (vb) { ejecutarClicSeguro(vb, s, false); return true; }
-      if (history.length > 1) history.back(); else aviso('No hay a dónde regresar.', 1800);
-      return true;
-    }
     if (/^(adelante|ve adelante|siguiente pagina|avanza pagina)$/.test(s)) { history.forward(); return true; }
     if (/^(recarga|recargar|actualiza|actualizar)( la)?( pagina| pantalla)?$/.test(s)) {
       VZ.pendiente = { el: document.body, hasta: Date.now() + 15000, accion: function () { location.reload(); } };
@@ -1105,7 +1135,7 @@
     return api;
   }
   var api = {
-    version: '2.2', configurar: configurar,
+    version: '2.3', configurar: configurar,
     iniciar: iniciar, encender: encender, apagar: apagar, alternar: alternar, pausar: pausar, reanudar: reanudar,
     oir: oir, ejecutar: ejecutar, describirPantalla: describirPantalla,
     agregarComando: agregarComando, ayuda: ayuda, aviso: aviso, decir: decir,
