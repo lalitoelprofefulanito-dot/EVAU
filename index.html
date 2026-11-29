@@ -213,6 +213,30 @@ label.boton{display:inline-block}
 .fab{bottom:calc(1rem + var(--va-abajo,0px))}
 nav.menu{top:var(--va-arriba,0px)}
 @media screen{.velo{padding-top:calc(1rem + var(--va-arriba,0px));padding-bottom:calc(1rem + var(--va-abajo,0px))}}
+/* 1.10.1: equilibrio de texto y espacio en pantalla. El texto corrido se justifica (con división de palabras en español),
+   los títulos y las filas de botones se centran y, en celular, los botones llenan su renglón y los márgenes se ajustan.
+   No toca los documentos (.hoja), que conservan el formato de la USAER, ni la impresión. */
+@media screen{
+ :is(main,.acceso,.modal) :is(p,li,dd):not(.hoja *):not(.centro){text-align:justify;hyphens:auto;-webkit-hyphens:auto;text-wrap:pretty}
+ .fila{justify-content:center}
+ .caja>h2,.modal>h2{text-align:center}
+ /* datos en renglones (domicilio, CCT, director): se leen mejor alineados, no son texto corrido */
+ :is(main,.modal) p:has(br):not(.hoja *){text-align:left!important}
+ .sub-titulo{hyphens:manual;-webkit-hyphens:manual}
+}
+@media screen and (max-width:600px){
+ html{font-size:17px}
+ main{padding:.75rem .6rem}
+ .caja{padding:.75rem .8rem}
+ .acceso{margin:1rem auto;padding:.75rem .7rem}
+ h1,.sub-titulo,.acceso>h1+p{text-align:center!important}
+ header.barra{padding:.5rem .7rem;gap:.4rem .6rem}
+ header.barra .sub{flex:1 1 12rem}
+ header.barra button{flex:1 1 40%}
+ .buscar-fila>button{flex:1 1 100%}
+ .fila>:is(button,a.boton,select,input,label){flex:1 1 auto}
+ .caja>:is(button,a.boton),main>:is(button,a.boton):not(.fab),.voz-caja>button{display:block;width:100%}
+}
 
 </style>
 </head>
@@ -1338,7 +1362,7 @@ nav.menu{top:var(--va-arriba,0px)}
 
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.10.0';
+const VERSION = '1.10.1';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2151,7 +2175,7 @@ function vGrupo(v, id) {
   const g = porId('grupos', id); if (!g) return vGrupos(v);
   const e = porId('escuelas', g.escuelaId) || {};
   const regs = DB.registros.filter(r => r.grupoId === id).sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora));
-  v.innerHTML = `<p><a href="#grupos">← Carpetas de grupo</a></p><h1>📁 Grupo ${esc(nomGrupo(g))}</h1><p>${esc(e.nombre || '')} · Docente: ${esc(g.docente || '—')}</p>
+  v.innerHTML = `<p><a href="#grupos">← Carpetas de grupo</a></p><h1>📁 Grupo ${esc(nomGrupo(g))}</h1><p class="sub-titulo">${esc(e.nombre || '')} · Docente: ${esc(g.docente || '—')}</p>
   <h2>Alumnos del grupo en atención</h2>${activos().filter(a => a.grupoId === id).map(a => `<p><a href="#alumno/${a.id}">${esc(a.nombre)}</a> — ${esc(condicionVisible(a))}</p>`).join('') || '<p>Ninguno por ahora.</p>'}
   <h2>Registro del grupo</h2><div id="lista"></div>`;
   pintarRegistros($('#lista'), regs);
@@ -2470,7 +2494,7 @@ function vAlumno(v, id, tab) {
   tab = tab || 'historial';
   const g = porId('grupos', a.grupoId), e = porId('escuelas', a.escuelaId) || {};
   v.innerHTML = `<p><a href="#inicio">← Alumnos</a></p><h1>📂 ${esc(a.nombre)}</h1>
-  <p><strong>${esc(condicionVisible(a))}</strong> · Grupo ${esc(nomGrupo(g))} · ${esc(e.nombre || '')} ${a.estatus !== 'Activo' ? `<span class="etq g">${esc(a.estatus)}</span>` : ''}</p>
+  <p class="sub-titulo"><strong>${esc(condicionVisible(a))}</strong> · Grupo ${esc(nomGrupo(g))} · ${esc(e.nombre || '')} ${a.estatus !== 'Activo' ? `<span class="etq g">${esc(a.estatus)}</span>` : ''}</p>
   ${cajaDocumentos(a)}
   <div class="pestanas">${TABS.filter(t => determinado(a) || t[0] !== 'valoracion').map(t => `<a href="#alumno/${id}/${t[0]}" class="${t[0] === tab ? 'activo' : ''}">${t[1]}</a>`).join('')}</div><div id="tab"></div>`;
   if (tab === 'valoracion' && !determinado(a)) tab = 'historial';   // sin diagnóstico no lleva valoración

@@ -30,7 +30,7 @@ function vAlumno(v, id, tab) {
   tab = tab || 'historial';
   const g = porId('grupos', a.grupoId), e = porId('escuelas', a.escuelaId) || {};
   v.innerHTML = `<p><a href="#inicio">← Alumnos</a></p><h1>📂 ${esc(a.nombre)}</h1>
-  <p><strong>${esc(condicionVisible(a))}</strong> · Grupo ${esc(nomGrupo(g))} · ${esc(e.nombre || '')} ${a.estatus !== 'Activo' ? `<span class="etq g">${esc(a.estatus)}</span>` : ''}</p>
+  <p class="sub-titulo"><strong>${esc(condicionVisible(a))}</strong> · Grupo ${esc(nomGrupo(g))} · ${esc(e.nombre || '')} ${a.estatus !== 'Activo' ? `<span class="etq g">${esc(a.estatus)}</span>` : ''}</p>
   ${cajaDocumentos(a)}
   <div class="pestanas">${TABS.filter(t => determinado(a) || t[0] !== 'valoracion').map(t => `<a href="#alumno/${id}/${t[0]}" class="${t[0] === tab ? 'activo' : ''}">${t[1]}</a>`).join('')}</div><div id="tab"></div>`;
   if (tab === 'valoracion' && !determinado(a)) tab = 'historial';   // sin diagnóstico no lleva valoración

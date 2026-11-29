@@ -252,7 +252,7 @@ function vGrupo(v, id) {
   const g = porId('grupos', id); if (!g) return vGrupos(v);
   const e = porId('escuelas', g.escuelaId) || {};
   const regs = DB.registros.filter(r => r.grupoId === id).sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora));
-  v.innerHTML = `<p><a href="#grupos">← Carpetas de grupo</a></p><h1>📁 Grupo ${esc(nomGrupo(g))}</h1><p>${esc(e.nombre || '')} · Docente: ${esc(g.docente || '—')}</p>
+  v.innerHTML = `<p><a href="#grupos">← Carpetas de grupo</a></p><h1>📁 Grupo ${esc(nomGrupo(g))}</h1><p class="sub-titulo">${esc(e.nombre || '')} · Docente: ${esc(g.docente || '—')}</p>
   <h2>Alumnos del grupo en atención</h2>${activos().filter(a => a.grupoId === id).map(a => `<p><a href="#alumno/${a.id}">${esc(a.nombre)}</a> — ${esc(condicionVisible(a))}</p>`).join('') || '<p>Ninguno por ahora.</p>'}
   <h2>Registro del grupo</h2><div id="lista"></div>`;
   pintarRegistros($('#lista'), regs);

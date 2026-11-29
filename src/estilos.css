@@ -202,3 +202,27 @@ label.boton{display:inline-block}
 .fab{bottom:calc(1rem + var(--va-abajo,0px))}
 nav.menu{top:var(--va-arriba,0px)}
 @media screen{.velo{padding-top:calc(1rem + var(--va-arriba,0px));padding-bottom:calc(1rem + var(--va-abajo,0px))}}
+/* 1.10.1: equilibrio de texto y espacio en pantalla. El texto corrido se justifica (con división de palabras en español),
+   los títulos y las filas de botones se centran y, en celular, los botones llenan su renglón y los márgenes se ajustan.
+   No toca los documentos (.hoja), que conservan el formato de la USAER, ni la impresión. */
+@media screen{
+ :is(main,.acceso,.modal) :is(p,li,dd):not(.hoja *):not(.centro){text-align:justify;hyphens:auto;-webkit-hyphens:auto;text-wrap:pretty}
+ .fila{justify-content:center}
+ .caja>h2,.modal>h2{text-align:center}
+ /* datos en renglones (domicilio, CCT, director): se leen mejor alineados, no son texto corrido */
+ :is(main,.modal) p:has(br):not(.hoja *){text-align:left!important}
+ .sub-titulo{hyphens:manual;-webkit-hyphens:manual}
+}
+@media screen and (max-width:600px){
+ html{font-size:17px}
+ main{padding:.75rem .6rem}
+ .caja{padding:.75rem .8rem}
+ .acceso{margin:1rem auto;padding:.75rem .7rem}
+ h1,.sub-titulo,.acceso>h1+p{text-align:center!important}
+ header.barra{padding:.5rem .7rem;gap:.4rem .6rem}
+ header.barra .sub{flex:1 1 12rem}
+ header.barra button{flex:1 1 40%}
+ .buscar-fila>button{flex:1 1 100%}
+ .fila>:is(button,a.boton,select,input,label){flex:1 1 auto}
+ .caja>:is(button,a.boton),main>:is(button,a.boton):not(.fab),.voz-caja>button{display:block;width:100%}
+}
