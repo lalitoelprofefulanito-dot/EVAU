@@ -117,7 +117,7 @@ function pantallaAcceso() {
   <select id="quien">${DB.usuarios.map(u => `<option value="${u.id}">${esc(u.nombre)} — ${esc(CAT.roles[u.rol])}</option>`).join('')}</select>
   <label for="clave">Clave</label><input id="clave" type="password" inputmode="numeric" autocomplete="off">
   <p class="nota">Si no ha cambiado su clave, es 0000.</p>
-  <button type="submit" style="width:100%">Entrar</button></form>${panelAccesibilidad()}</div>`;
+  <button type="submit" style="width:100%">Entrar</button></form><div class="inst-sitio"></div>${panelAccesibilidad()}</div>`;
   $('form').onsubmit = async e => {
     e.preventDefault();
     const u = porId('usuarios', $('#quien').value);
@@ -125,7 +125,7 @@ function pantallaAcceso() {
     USUARIO = u;
     guardar('Inicio de sesión'); montar();
   };
-  activarPanelAcc(); if (prefAcc().voz) iniciarVozEVAU();
+  activarPanelAcc(); pintarInstalar(); if (prefAcc().voz) iniciarVozEVAU();
   $('#clave').focus();
 }
 const MENU = [['inicio', 'Alumnos'], ['grupos', 'Carpetas de grupo'], ['informes', 'Informes'], ['resumen', 'Resumen'], ['estadistica', 'Estadística'], ['escuelas', 'Escuelas'], ['ajustes', 'Ajustes']];
@@ -503,7 +503,7 @@ const CAMPOS_USAER = [{ k: 'unidad', label: 'Nombre de la unidad (como va en el 
   { k: 'dependencia', label: 'Dependencias del encabezado de los formatos de comunicación (una por renglón)', tipo: 'textarea', alto: 4 }, { k: 'zona', label: 'Zona escolar (ej.: ZONA ESCOLAR NÚM. 000)' }, { k: 'lugar', label: 'Lugar para la fecha de los documentos (ej.: Ciudad, Edo.)' }, { k: 'leyenda', label: 'Leyenda oficial del año (opcional, va en el informe final)' }];
 function vAjustes(v) {
   const u = DB.usaer;
-  v.innerHTML = `<h1>Ajustes</h1>
+  v.innerHTML = `<h1>Ajustes</h1><div class="inst-ajustes"></div>
   <div class="caja"><h2>Cuidado de la información</h2><p>La información se guarda <strong>solo en este dispositivo y en este navegador</strong>, sin cifrar; no se envía a ningún servidor. Use <strong>bloqueo de pantalla</strong> en el aparato, cambie su clave, descargue su respaldo seguido y compártalo solo con el equipo.</p></div>
   <div class="caja"><h2>Datos del servicio de apoyo (encabezado del plan)</h2><p><strong>${esc(u.unidad)}</strong><br>CCT: ${esc(u.cct)} · Turno: ${esc(u.turno)}<br>${esc(u.domicilio)}<br>Director(a) USAER: ${esc(u.directora)}<br>Encabezado: ${esc(u.encabezado)}<br>${esc(u.zona || '')}${u.lugar ? ' · ' + esc(u.lugar) : ''}</p>
   <p><strong>Escudos y logotipos del encabezado</strong> (opcionales; van en todos los documentos, a los lados del texto, como en los formatos de la USAER; en cada documento se pueden quitar):</p><div class="fila logos-aj">${[['logoIzq', 'izquierdo'], ['logoDer', 'derecho'], ['logoExtra', 'derecho 2 (p. ej. USAER)']].map(([k, nom]) => `<div>${u[k] ? `<img src="${u[k]}" alt="Escudo ${nom}" style="height:56px;border:1px solid #000">` : `<em>Sin escudo ${nom}</em>`}<br>${ed(`<label class="sec chico boton-archivo">${u[k] ? 'Cambiar' : 'Agregar'} ${nom}<input type="file" accept="image/*" data-logo="${k}" hidden></label>${u[k] ? ` <button class="sec chico" data-qlogo="${k}">Quitar</button>` : ''}`)}</div>`).join('')}</div><p>Ciclo escolar: <strong>${esc(DB.config.ciclo)}</strong></p>${ed('<div class="fila"><button class="sec" id="usa">Editar datos del servicio</button><button class="sec" id="cfg">Cambiar ciclo escolar</button></div>')}</div>
@@ -523,6 +523,7 @@ function vAjustes(v) {
   <p class="nota">EVAU versión ${VERSION}</p>`;
   const cu = [{ k: 'nombre', label: 'Nombre', req: 1 }, { k: 'rol', label: 'Función', tipo: 'select', req: 1, opciones: Object.entries(CAT.roles) }, { k: 'escuelas', label: 'Escuelas que atiende', tipo: 'checks', opciones: DB.escuelas.map(e => [e.id, e.nombre]), ayuda: 'Deje todas sin marcar si atiende todas las escuelas (por ejemplo, la maestra de comunicación, que es una sola para toda la USAER).' }];
   $('#miclave').onclick = () => cambiarMiClave();
+  pintarInstalar();
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const x = porId('usuarios', b.dataset.reset); confirmar('La clave de ' + x.nombre + ' volverá a ser 0000.', async () => { delete x.clave; if (USUARIO.id === x.id) USUARIO = x; await guardar('Clave de ' + x.nombre + ' vuelta a 0000'); pintar(); aviso('Listo: la clave de ' + x.nombre + ' es 0000.'); }); });
   $('#exp').onclick = exportarRespaldo;
   if (!puedeEditar()) return;
