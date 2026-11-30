@@ -1,10 +1,13 @@
 /*!
- * Voz Accesible 2.5: control por voz en español, en lenguaje natural, para cualquier página web.
+ * Voz Accesible 2.5.1: control por voz en español, en lenguaje natural, para cualquier página web.
  * Motor común de Organizatones para Preguntones, NoteKiebres, Vozcalizador, EVAU, Tandas de acomodo y El cajero
  * (Profr. Eduardo Kantún Martínez, con colaboración de IA). Licencia: úsese y adáptese libremente citando la fuente.
  *
  * Un solo archivo, sin dependencias. Usa el reconocimiento de voz del navegador (Chrome o Edge; necesita internet
  * y permiso para el micrófono). Funciona con una etiqueta script (src="voz-accesible.js"), pegado dentro de la página o como módulo (CommonJS/AMD).
+ *
+ * Novedades v2.5.1 (30/11/2026): aviso claro de que el micrófono necesita internet (la primera vez en cada aparato, al principio
+ *   de la ayuda y cuando no hay conexión: entonces no se enciende y lo explica).
  *
  * Novedades v2.5 (30/11/2026): ideas tomadas del Núcleo de Voz Universal (Luna), hechas a prueba de errores.
  *   - Negaciones: «no borres…», «no vayas a…», «no quiero que…», «ni se te ocurra…» nunca se ejecutan; responde «Entendido: no lo haré».
@@ -107,7 +110,9 @@
       sinNavegador: 'El micrófono necesita Google Chrome o Microsoft Edge, con internet.',
       sinPermiso: 'Permite el micrófono en el navegador (el ícono junto a la dirección) y vuelve a tocar el micrófono.',
       sinRed: 'El reconocimiento de voz necesita internet.',
-      sinMicrofono: 'No encuentro un micrófono en este aparato.'
+      sinMicrofono: 'No encuentro un micrófono en este aparato.',
+      internet: 'Aviso: el micrófono necesita internet. Para entender tu voz, el navegador la envía a su servicio de reconocimiento (en Chrome, Google). Sin internet puedes usar el teclado.',
+      sinInternetAhora: 'Sin internet el micrófono no funciona: para entender tu voz, el navegador la envía a su servicio en línea. Conéctate o usa el teclado.'
     }
   };
 
@@ -621,9 +626,10 @@
     }
     var grupos = gruposAyuda(); // pantalla primero, luego las órdenes propias en el orden de la app, luego las generales
     cont.innerHTML = '<div class="va-dlg" role="dialog" aria-modal="true" aria-labelledby="va-ay-t"><h2 id="va-ay-t">Órdenes de voz' + (OPC.nombreApp ? ' de ' + esc(OPC.nombreApp) : '') + '</h2>' +
+      '<p><b>El micrófono necesita internet:</b> para entender tu voz, el navegador la envía a su servicio de reconocimiento (en Chrome, Google). Sin internet puedes usar el teclado.</p>' +
       '<p>Toca el micrófono y habla como le hablarías a una persona. Puedes decir «por favor» y encadenar órdenes con «y luego».</p><ul>' +
       grupos.map(function (g) { return '<li><b>' + esc(g[0]) + ':</b> ' + g[1].map(function (x) { return '«' + esc(x) + '»'; }).join(', ') + '.</li>'; }).join('') +
-      '</ul><p style="font-size:14px">' + (OPC.notaAyuda ? esc(OPC.notaAyuda) + ' ' : '') + 'Usa el reconocimiento de voz del navegador (Chrome o Edge): necesita internet y permiso para el micrófono. Alt+M prende y apaga el micrófono.</p>' +
+      '</ul><p style="font-size:14px">' + (OPC.notaAyuda ? esc(OPC.notaAyuda) + ' ' : '') + 'Funciona en Chrome o Edge y pide permiso para usar el micrófono. Alt+M lo prende y lo apaga.</p>' +
       '<div class="va-acts"><button type="button" data-va="cerrar">' + esc(OPC.textos.entendido) + '</button></div></div>';
     cont.hidden = false;
     var bt = cont.querySelector('[data-va="cerrar"]'); if (bt) bt.focus();
@@ -635,10 +641,14 @@
   function encender() {
     if (VZ.on) return;
     if (!SR) { aviso(OPC.textos.sinNavegador, 4500); return; }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { aviso(OPC.textos.sinInternetAhora, 7000); return; } // 2.5.1
     var r = nuevoRec(); if (!r) { aviso('No se pudo encender el micrófono.'); return; }
     VZ.rec = r; VZ.on = true; VZ.modo = 'orden'; VZ.txt = '';
     try { r.start(); } catch (e) {}
-    guardarEstado(); barra(); aviso('Micrófono encendido. Di una orden.');
+    guardarEstado(); barra();
+    var visto = null; try { visto = localStorage.getItem('va-aviso-internet'); } catch (e) {}
+    if (!visto) { aviso(OPC.textos.internet, 9000); try { localStorage.setItem('va-aviso-internet', '1'); } catch (e) {} } // 2.5.1: la primera vez en este aparato
+    else aviso('Micrófono encendido. Di una orden.');
   }
   /* cada escucha usa un reconocedor nuevo: algunos Android no se dejan volver a encender con el mismo */
   function reiniciar() {
@@ -1280,7 +1290,7 @@
     return api;
   }
   var api = {
-    version: '2.5', configurar: configurar, gruposAyuda: function () { return gruposAyuda(); }, esperar: esperar, seguir: seguir,
+    version: '2.5.1', configurar: configurar, gruposAyuda: function () { return gruposAyuda(); }, esperar: esperar, seguir: seguir,
     /* dictado con puntuación hacia algo que no es un campo: {nombre, alCambiar(texto), alTerminar(texto)} */
     dictar: function (o) { o = o || {}; if (!VZ.on) encender(); dictarEn({ vaPropio: true, alCambiar: o.alCambiar, alTerminar: o.alTerminar }, o.nombre || 'el texto'); return api; },
     dictarCampo: function (el, nombre) { if (!el) return api; if (!VZ.on) encender(); dictarEn(el, nombre || nombreCampo(el).trim().slice(0, 40) || 'el campo'); return api; },
