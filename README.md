@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.11.0)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.12.0)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -9,6 +9,7 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 - **Dictado por voz:** botón «🎙 Dictar» (Chrome o Edge, con internet y permiso de micrófono). Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. En cualquier celular también sirve el micrófono del teclado.
 
 ## Qué incluye
+- **Voz unificada (1.12.0, 30/11/2026):** motor común **Voz Accesible 2.4**, el mismo de Organizatones, NoteKiebres, Vozcalizador, Tandas de acomodo y El cajero; se actualiza con `voz-accesible/sincronizar.py` de Organizatones_para_Preguntones. La ventana «Órdenes de voz» se titula «Órdenes de voz de EVAU» y sus ejemplos son de EVAU («escribe en observación», «elige Matutino en turno», «soy Ana»). Nuevo: «espera» / «sigue escuchando», «lee más despacio», «pícale a …», y «restaurar» pide confirmar.
 - **Voz y celular (1.11.0):** motor Voz Accesible 2.3: «baja la pantalla», «bájale tantito», «más abajo», «hasta arriba», «regresa a la página anterior» y otras formas naturales de moverse funcionan en cualquier pantalla, antes que cualquier otra orden. Botón visible **📋 Ver todas las órdenes de voz** en el panel de accesibilidad; la franja del micrófono dice «📋 Qué decir». En celular, las 9 pestañas del expediente se ven completas en renglones, las tablas que no caben se leen como fichas (Profesionales en Ajustes), la de estadística se desliza dentro de su recuadro con la primera columna fija y la tarjeta impar del resumen ocupa el renglón.
 - **Texto equilibrado en pantalla (1.10.1):** los párrafos se justifican con división de palabras en español; títulos y subtítulos de pantalla se centran; las filas de botones se reparten el renglón; en celular la letra base baja de 18 a 17 px y los márgenes se ajustan para no dejar huecos. Los datos en renglones (domicilio, CCT, director) siguen alineados a la izquierda, y los documentos (.hoja) y la impresión no cambian. Ningún texto se modificó.
 - **Instalar (1.10.0):** EVAU se instala como aplicación en celulares y computadoras y abre sin internet. En Chrome, Edge o Samsung Internet la pantalla de acceso ofrece **Instalar** (dentro de la página, con «Ahora no») y en **Ajustes** queda **📲 Instalar EVAU**; en iPhone/iPad ese botón explica «Compartir → Agregar a pantalla de inicio». Instalada, ya no lo ofrece.
@@ -46,7 +47,7 @@ index.html              Aplicación completa (se genera; no editar a mano)
 manifest.webmanifest    Instalación en celular
 sw.js                   Funcionamiento sin internet (solo archivos de la app)
 icons/                  Iconos
-src/                    Código fuente: base.html, estilos.css, 00-voz-accesible.js (motor Voz Accesible 2.1), 01-nucleo.js a 07-apoyo.js, 08-accesibilidad.js
+src/                    Código fuente: base.html, estilos.css, 00-voz-accesible.js (motor común Voz Accesible 2.4; no se edita aquí: se copia con sincronizar.py), 01-nucleo.js a 07-apoyo.js, 08-accesibilidad.js
 herramientas/           construir.py (une src/ en index.html), prueba.py (114 comprobaciones, simula el micrófono y dos dispositivos), prueba_accesibilidad.py (21 comprobaciones del control por voz), auditoria_visual.py (la franja de voz no tapa nada: 80 pantallas), prueba_instalar.py (9 comprobaciones de instalación), muestras.py, iconos.py
 docs/                   QUE_HACE_EVAU.pdf, INSUMOS_REQUERIDOS.md, PROMPT_CONTINUIDAD.html, Ejemplo_Plan_de_intervencion.pdf, Ejemplo_Informe_corte_noviembre.pdf
 ```
