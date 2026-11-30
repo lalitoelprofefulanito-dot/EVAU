@@ -264,12 +264,19 @@ nav.menu{top:var(--va-arriba,0px)}
 <noscript>EVAU necesita JavaScript activado.</noscript>
 <script>
 /*!
- * Voz Accesible 2.4: control por voz en español, en lenguaje natural, para cualquier página web.
+ * Voz Accesible 2.5: control por voz en español, en lenguaje natural, para cualquier página web.
  * Motor común de Organizatones para Preguntones, NoteKiebres, Vozcalizador, EVAU, Tandas de acomodo y El cajero
  * (Profr. Eduardo Kantún Martínez, con colaboración de IA). Licencia: úsese y adáptese libremente citando la fuente.
  *
  * Un solo archivo, sin dependencias. Usa el reconocimiento de voz del navegador (Chrome o Edge; necesita internet
  * y permiso para el micrófono). Funciona con una etiqueta script (src="voz-accesible.js"), pegado dentro de la página o como módulo (CommonJS/AMD).
+ *
+ * Novedades v2.5 (30/11/2026): ideas tomadas del Núcleo de Voz Universal (Luna), hechas a prueba de errores.
+ *   - Negaciones: «no borres…», «no vayas a…», «no quiero que…», «ni se te ocurra…» nunca se ejecutan; responde «Entendido: no lo haré».
+ *   - Preguntas: «¿cómo puedo…?», «¿se puede…?» no ejecutan; buscan en la ayuda de la app el ejemplo que sirve y lo dicen.
+ *   - Riesgo por orden propia: {riesgo: 'alto'} pide «sí, confirmar» antes de hacerla, aunque la app no lo pida.
+ *   - «háblame» lee en voz alta cada aviso (pantallas dañadas, baja visión); «ya no me hables» lo quita; «¿qué dijiste?» repite el último.
+ *   - «no, no confirmo», «mejor no» y «no gracias» también cancelan una confirmación.
  *
  * Novedades v2.4 (30/11/2026): un solo motor para todas las aplicaciones.
  *   - «deshaz», «me equivoqué», «control z» (opción deshacer: la aplicación dice cómo se deshace).
@@ -806,6 +813,7 @@ nav.menu{top:var(--va-arriba,0px)}
   }
   var avisoT = 0;
   function aviso(t, ms) {
+    VZ.ultAviso = t;
     var a = $('#va-aviso'); if (!a) return;
     var bt = $('#va-barra'), vt = bt && !bt.hidden && bt.querySelector('.va-t');
     clearTimeout(avisoT);
@@ -817,7 +825,7 @@ nav.menu{top:var(--va-arriba,0px)}
       avisoT = setTimeout(function () { a.classList.remove('ver'); }, ms || 2600);
     }
     // Evita pisar lectores de pantalla externos salvo que leerRespuestas esté explícitamente activo
-    if (OPC.leerRespuestas && !(window.speechSynthesis && speechSynthesis.speaking)) decir(t);
+    if (OPC.leerRespuestas) decir(t); // 2.5: «háblame» lee cada aviso (decir() corta la lectura anterior)
   }
   /* lee en trozos (Chrome corta los textos largos) y marca que la página habla, para no obedecer su propio eco */
   function decir(t) {
@@ -852,6 +860,8 @@ nav.menu{top:var(--va-arriba,0px)}
     ['Ventanas y confirmaciones', ['entendido', 'cerrar', 'sí confirmar', 'cancelar']],
     ['Leer en voz alta', ['lee la pantalla', 'lee esto', 'calla', 'lee más despacio', 'lee más rápido']],
     ['Corregir', ['deshaz', 'me equivoqué', 'otra vez']],
+    ['Preguntar o pedir que no se haga', ['¿cómo puedo …?', '¿se puede …?', 'no lo hagas']],
+    ['Respuestas en voz alta', ['háblame', '¿qué dijiste?', 'ya no me hables']],
     ['Control', ['espera', 'sigue escuchando', 'apaga el micrófono', 'ayuda']]
   ];
   /* cada aplicación puede cambiar los ejemplos de un grupo general (o quitarlo con null) para no mostrar ejemplos ajenos */
@@ -860,6 +870,13 @@ nav.menu{top:var(--va-arriba,0px)}
     if (!o || !Object.prototype.hasOwnProperty.call(o, g[0])) return g;
     return o[g[0]] ? [g[0], o[g[0]]] : null;
   }
+  function gruposAyuda() {
+    var grupos = AYUDA_EXTRA.concat(AYUDA_BASE.slice(1).map(grupoBase).filter(Boolean));
+    var propios = COMANDOS.filter(function (c) { return c.ejemplos && c.ejemplos.length && !c.enAyuda; }).map(function (c) { return [c.nombre || 'Comando', c.ejemplos]; });
+    grupos = propios.concat(grupos);
+    if (grupoBase(AYUDA_BASE[0])) grupos.unshift(grupoBase(AYUDA_BASE[0]));
+    return grupos;
+  }
   function ayuda() {
     var cont = $('#va-ayuda');
     if (!cont) {
@@ -867,10 +884,7 @@ nav.menu{top:var(--va-arriba,0px)}
       cont.addEventListener('click', function (e) { if (e.target === cont || e.target.closest('[data-va="cerrar"]')) cerrarAyuda(); });
       document.body.appendChild(cont);
     }
-    var grupos = AYUDA_EXTRA.concat(AYUDA_BASE.slice(1).map(grupoBase).filter(Boolean));
-    var propios = COMANDOS.filter(function (c) { return c.ejemplos && c.ejemplos.length && !c.enAyuda; }).map(function (c) { return [c.nombre || 'Comando', c.ejemplos]; });
-    grupos = propios.concat(grupos); // las órdenes propias, en el orden en que la aplicación las declaró
-    if (grupoBase(AYUDA_BASE[0])) grupos.unshift(grupoBase(AYUDA_BASE[0])); // moverse por la pantalla va siempre primero
+    var grupos = gruposAyuda(); // pantalla primero, luego las órdenes propias en el orden de la app, luego las generales
     cont.innerHTML = '<div class="va-dlg" role="dialog" aria-modal="true" aria-labelledby="va-ay-t"><h2 id="va-ay-t">Órdenes de voz' + (OPC.nombreApp ? ' de ' + esc(OPC.nombreApp) : '') + '</h2>' +
       '<p>Toca el micrófono y habla como le hablarías a una persona. Puedes decir «por favor» y encadenar órdenes con «y luego».</p><ul>' +
       grupos.map(function (g) { return '<li><b>' + esc(g[0]) + ':</b> ' + g[1].map(function (x) { return '«' + esc(x) + '»'; }).join(', ') + '.</li>'; }).join('') +
@@ -1191,7 +1205,7 @@ nav.menu{top:var(--va-arriba,0px)}
         ejecutarClicSeguro(pend.el, pend.s, true);
         return;
       }
-      if (/^(no|cancelar|cancela|olvidalo|detente)$/.test(s)) {
+      if (/^(no|cancelar|cancela|olvidalo|detente|no confirmo|no no confirmo|no no|mejor no|no gracias|no lo hagas|todavia no|aun no)$/.test(s)) {
         aviso('Acción cancelada.');
         return;
       }
@@ -1214,6 +1228,13 @@ nav.menu{top:var(--va-arriba,0px)}
       limpiarBadges();
     }
 
+    // 0c) respuestas en voz alta («háblame», «¿qué dijiste?»): antes de las negaciones, porque «no te oí» no es una negación
+    if (vozHablame(s)) return;
+    // 0d) negaciones: lo que se pide NO hacer nunca se ejecuta
+    if (esNegacion(s)) { aviso('Entendido: no lo haré.', 2600); return; }
+    // 0e) preguntas «¿cómo puedo…?»: se explican con la ayuda de la app, no se ejecutan
+    var tema = temaDePregunta(s, t);
+    if (tema !== null) { explicar(tema ? original(t, tema) : tema); return; }
     // 1) órdenes de la aplicación marcadas como prioritarias (p. ej. «sube» con una pieza elegida mueve la pieza)
     if (probarComandos(s, t, true)) return;
     // 2) desplazarse o regresar: van antes que lo demás porque la frase no nombra nada más
@@ -1242,7 +1263,66 @@ nav.menu{top:var(--va-arriba,0px)}
       if (c.patron instanceof RegExp) m = s.match(c.patron);
       else if (typeof c.patron === 'string') m = nrm(c.patron) === s ? [s] : null;
       else if (typeof c.patron === 'function') m = c.patron(s, t) ? [s] : null;
+      if (m && c.riesgo === 'alto' && OPC.confirmarPeligrosos) {
+        // 2.5: una orden propia de riesgo alto se confirma aunque la aplicación no lo pida
+        VZ.pendiente = { el: document.body, hasta: Date.now() + 15000, accion: (function (c, m) { return function () { try { c.hacer(m, s, t); } catch (e) { console.error('[VozAccesible]', e); } }; })(c, m) };
+        aviso('¿Seguro que quieres «' + (c.nombre || t) + '»? Di «sí, confirmar» o «cancelar».', 6000);
+        return true;
+      }
       if (m) { try { if (c.hacer(m, s, t) !== false) return true; } catch (e) { console.error('[VozAccesible]', e); return true; } }
+    }
+    return false;
+  }
+  /* ---- 2.5: negaciones ---- */
+  function esNegacion(s) {
+    if (/^(ya no escuches|no escuches un momento|no|no no)$/.test(s)) return false; // órdenes del motor; un «no» suelto se atiende abajo
+    if (/^(ni se te ocurra|no se te ocurra|no vayas a|no quiero que|no quiero|no hagas|no debes|no tienes que|no es necesario|no hace falta|ya no|mejor no|evita|tampoco|nunca|jamas)\b/.test(s)) return true;
+    if (/^no (lo |la |los |las |le |les |me |nos |se )?\w+(es|as|en|an|e|a)\b/.test(s)) return true; // «no borres», «no lo toques», «no abras»
+    return false;
+  }
+  /* ---- 2.5: preguntas sobre cómo se hace algo ---- */
+  var PREGUNTA = /^(?:como|de que manera|de que forma|que (?:digo|tengo que decir|le digo|debo decir))\b(.*)$|^(?:se puede|puedo|es posible|sabes|se vale)\b(.*)$/;
+  function temaDePregunta(s, t) {
+    var m = s.match(PREGUNTA); if (!m) return null;
+    var resto = (m[1] != null ? m[1] : m[2] || '').trim();
+    // «cómo voy» (El cajero) no es una pregunta sobre la voz: hace falta un verbo de «hacer» o de «decir», o el signo de pregunta
+    if (m[1] != null && !/\b(puedo|podemos|se puede|hago|hacemos|hace|hacer|le hago|lo hago|tengo que|debo|digo|decir|le pico|pico|toco)\b/.test(s) && !/[?¿]/.test(t)) return null;
+    return resto.replace(/^(puedo|podemos|se puede|le hago para|lo hago para|hago para|se hace para|hago|hacemos|se hace|le hago|lo hago|tengo que decir para|tengo que|debo|digo para|le digo para|decir para|para|a|que)\s+/g, '')
+      .replace(/^(puedo|para|que|le|lo|se)\s+/, '').trim();
+  }
+  /* raíz de cada palabra: sin terminación verbal («unir», «une» -> «un»; «pinto», «pinta» -> «pint»), sin números ni palabras vacías */
+  function raices(t) {
+    return canon(t).filter(function (w) { return w.length > 2 && !/^\d+$/.test(w) && !/^(para|como|que|con|por|una|uno|los|las|del|esta|este|algo|mas|muy)$/.test(w); })
+      .map(function (w) { var r = w.length > 2 ? w.replace(/(ar|er|ir|as|es|an|en|a|e|o)$/, '') : w; return (r.length >= 2 ? r : w).slice(0, 4); });
+  }
+  function explicar(tema) {
+    var R = raices(tema), mejor = null, ms = 0;
+    if (R.length) gruposAyuda().forEach(function (g) {
+      var G = raices(g[0]);
+      g[1].forEach(function (ej) {
+        var E = raices(ej), n = 0;
+        R.forEach(function (r) { n += E.indexOf(r) >= 0 ? 1 : G.indexOf(r) >= 0 ? 0.5 : 0; }); // el ejemplo pesa más que el nombre del grupo
+        // a igual coincidencia gana el ejemplo más preciso: el que coincide en más de sus propias palabras
+        n = n / R.length + 0.01 * (E.length ? E.filter(function (e) { return R.indexOf(e) >= 0; }).length / E.length : 0);
+        if (n > ms) { ms = n; mejor = ej; }
+      });
+    });
+    if (mejor && ms >= 0.5) aviso('Para eso di: «' + mejor + '».', 5000);
+    else aviso(tema ? 'No encontré cómo hacer «' + tema + '» con la voz aquí. Di «ayuda» para ver todo.' : 'Di «ayuda» para ver todo lo que puedes decir.', 5000);
+  }
+  /* ---- 2.5: respuestas en voz alta ---- */
+  function vozHablame(s) {
+    if (/^(hablame|respondeme en voz alta|contestame en voz alta|dime en voz alta lo que haces|lee lo que haces|modo voz|modo hablado|activa las respuestas en voz)$/.test(s)) {
+      OPC.leerRespuestas = true; try { localStorage.setItem('va-hablame', '1'); } catch (e) {}
+      aviso('Te diré en voz alta lo que haga.'); return true;
+    }
+    if (/^(ya no me hables|no me hables|deja de hablarme|modo silencio|silencia las respuestas|ya no me leas|no me leas)$/.test(s)) {
+      OPC.leerRespuestas = false; try { localStorage.setItem('va-hablame', '0'); } catch (e) {}
+      try { speechSynthesis.cancel(); } catch (e) {}
+      aviso('Ya no leeré los avisos.'); return true;
+    }
+    if (/^(que dijiste|que me dijiste|repite lo que dijiste|dimelo otra vez|no te oi|no te escuche|no escuche|que hiciste)$/.test(s)) {
+      decir(VZ.ultAviso || 'Todavía no he dicho nada.'); return true;
     }
     return false;
   }
@@ -1265,7 +1345,9 @@ nav.menu{top:var(--va-arriba,0px)}
   function base(s, t) {
     // micrófono y ayuda
     if (/^(apaga|apagar|desactiva|cierra|quita)( el)? (microfono|micro|mic)$|^(deja de escuchar|ya no escuches|silencio microfono)$/.test(s)) { apagar(); return true; }
-    if (/^(ayuda|que puedo decir|que puedo hacer|que digo|que decir|que le digo|comandos|ordenes|ordenes de voz|comandos de voz|como funciona|instrucciones)$/.test(s)) { ayuda(); return true; }
+    if (/^(ayuda|que puedo decir|que puedo hacer|que puedes hacer|que sabes hacer|que digo|que decir|que le digo|comandos|ordenes|ordenes de voz|comandos de voz|como funciona|instrucciones)$/.test(s)) { ayuda(); return true; }
+    if (/^(si|si confirmar|confirmo|confirmar|si confirmo)$/.test(s)) { aviso('No hay nada pendiente de confirmar.', 2600); return true; }
+    if (/^(no|no no)$/.test(s)) { aviso('De acuerdo.', 1800); return true; }
     if (/^(otra vez|de nuevo|repite|repitelo|repite eso|lo mismo)$/.test(s)) { if (VZ.ult) unaOrden(VZ.ult, true); return true; }
     if (/^(espera|esperame|espera un momento|un momento|pausa el microfono|pausa microfono|deja de escuchar un momento|no escuches un momento)$/.test(s)) { esperar(); return true; }
     if (/^(deshaz|deshazlo|deshacer|deshaz eso|me equivoque|ups|eso no|asi no|control z|anula eso|regresa lo ultimo|quita lo ultimo que hiciste)$/.test(s)) {
@@ -1429,6 +1511,7 @@ nav.menu{top:var(--va-arriba,0px)}
       else if (k === 'ayudaExtra') AYUDA_EXTRA = o.ayudaExtra || [];
       else OPC[k] = o[k];
     });
+    if (!('leerRespuestas' in o)) try { var hg = localStorage.getItem('va-hablame'); if (hg === '1') OPC.leerRespuestas = true; } catch (e) {}
     if (!('velocidad' in o)) try { var vg = +localStorage.getItem('va-velocidad'); if (vg >= 0.6 && vg <= 1.6) OPC.velocidad = vg; } catch (e) {}
     var listo = function () {
       crearInterfaz(); barra(); // por si se encendió antes de que la página terminara de cargar
@@ -1462,7 +1545,7 @@ nav.menu{top:var(--va-arriba,0px)}
     return api;
   }
   var api = {
-    version: '2.4', configurar: configurar, esperar: esperar, seguir: seguir,
+    version: '2.5', configurar: configurar, gruposAyuda: function () { return gruposAyuda(); }, esperar: esperar, seguir: seguir,
     /* dictado con puntuación hacia algo que no es un campo: {nombre, alCambiar(texto), alTerminar(texto)} */
     dictar: function (o) { o = o || {}; if (!VZ.on) encender(); dictarEn({ vaPropio: true, alCambiar: o.alCambiar, alTerminar: o.alTerminar }, o.nombre || 'el texto'); return api; },
     dictarCampo: function (el, nombre) { if (!el) return api; if (!VZ.on) encender(); dictarEn(el, nombre || nombreCampo(el).trim().slice(0, 40) || 'el campo'); return api; },
