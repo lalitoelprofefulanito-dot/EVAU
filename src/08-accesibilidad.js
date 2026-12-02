@@ -1,5 +1,5 @@
 /* ---------- Accesibilidad por voz (1.9.0; 1.9.1: franja que no tapa la página) ----------
-   Toda la aplicación se puede manejar con la voz (motor Voz Accesible 2.2, en 00-voz-accesible.js).
+   Toda la aplicación se puede manejar con la voz (motor Voz Accesible 2.4, en 00-voz-accesible.js).
    Se activa desde la pantalla de acceso, antes de entrar: así sirve en celulares de uso con la pantalla
    estrellada, donde hay zonas que no responden al tacto. Ahí mismo se elige dónde va el micrófono y su tamaño.
    La preferencia es de cada aparato (localStorage), no viaja en el respaldo.
@@ -96,6 +96,16 @@ function iniciarVozEVAU() {
     inicio: location.pathname.replace(/[^/]*$/, '') + '#inicio',
     alCambiar: on => { const q = prefAcc(); q.voz = on; guardarAcc(q); pintarBotonAcc(on); },
     alNoEntender: t => pedirAEVAU(t),
+    nombreApp: 'EVAU',
+    notaAyuda: 'Cuide la clave: quien esté cerca la oye y el navegador manda el audio a su servicio de reconocimiento.',
+    ayudaBase: {
+      'Tocar cualquier botón por su nombre': ['abre escuelas', 'toca nuevo alumno', 'abre ajustes'],
+      'Escribir': ['escribe en observación', 'elige Matutino en turno', 'borra el campo buscar'],
+      'Dictado largo con puntuación y corrección': ['escribe en observación', 'coma', 'punto', 'nueva línea', 'borra la última palabra', 'listo'],
+      'Cuando hay varios botones iguales': ['toca abrir', 'el dos'],
+      'Moverte': ['regresa', 've al inicio'],
+      'Corregir': ['otra vez']
+    },
     ayudaExtra: [
       ['Al entrar', ['soy Ana', 'clave cero cero cero cero', 'elige a Ana en quién registra']],
       ['Como en «🗣 Pedir»', ['nuevo registro de Juan', 'abre la carpeta de Ana', 'imprime el plan de Luis', 'descarga el respaldo', 've a escuelas']],

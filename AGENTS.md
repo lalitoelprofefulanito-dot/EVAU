@@ -1,5 +1,5 @@
 # EVAU · Expediente Vivo de Atención USAER/UDEEI — ficha para cualquier IA
-> BORRADOR preparado por Claude el 01/12/2026. Eduardo debe corregirlo y aprobarlo.
+> Ficha oficial, aprobada por Eduardo el 01/12/2026. Solo Eduardo autoriza cambiar sus reglas.
 
 Propósito: sustituir la carpeta física de la maestra de apoyo (registros, planes, informes, documentos por área).
 Usuarios: el equipo de USAER (maestra de apoyo, psicología, comunicación, dirección). **Ya se usa con datos reales de niñas y niños**, que viven solo en los aparatos del equipo (IndexedDB) y en sus respaldos.
@@ -23,6 +23,7 @@ R7. Documentos con el formato de la USAER: tamaño carta, Arial 12 (tablas 11), 
 - Casos de `tests/casos.md` con resultado real pegado.
 
 ## Nunca
+- Usar datos reales en pruebas o ejemplos: las CURP y personas que aparecen en el repositorio son ficticias (confirmado por Eduardo, 01/12/2026).
 - Editar `index.html` directamente, ni las pruebas de `herramientas/` sin la marca `[pruebas-aprobadas]`.
 - `catch` vacío al guardar en IndexedDB: si no se guardó, la usuaria debe saberlo.
 - Cambios de más de 400 líneas de `src/` en un solo paso.

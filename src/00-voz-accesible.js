@@ -1,10 +1,31 @@
 /*!
- * Voz Accesible 2.2: control por voz en español, en lenguaje natural, para cualquier página web.
- * Motor tomado de «Organizatones para Preguntones» y «NoteKiebres»
+ * Voz Accesible 2.5.1: control por voz en español, en lenguaje natural, para cualquier página web.
+ * Motor común de Organizatones para Preguntones, NoteKiebres, Vozcalizador, EVAU, Tandas de acomodo y El cajero
  * (Profr. Eduardo Kantún Martínez, con colaboración de IA). Licencia: úsese y adáptese libremente citando la fuente.
  *
  * Un solo archivo, sin dependencias. Usa el reconocimiento de voz del navegador (Chrome o Edge; necesita internet
  * y permiso para el micrófono). Funciona con una etiqueta script (src="voz-accesible.js"), pegado dentro de la página o como módulo (CommonJS/AMD).
+ *
+ * Novedades v2.5.1 (30/11/2026): aviso claro de que el micrófono necesita internet (la primera vez en cada aparato, al principio
+ *   de la ayuda y cuando no hay conexión: entonces no se enciende y lo explica).
+ *
+ * Novedades v2.5 (30/11/2026): ideas tomadas del Núcleo de Voz Universal (Luna), hechas a prueba de errores.
+ *   - Negaciones: «no borres…», «no vayas a…», «no quiero que…», «ni se te ocurra…» nunca se ejecutan; responde «Entendido: no lo haré».
+ *   - Preguntas: «¿cómo puedo…?», «¿se puede…?» no ejecutan; buscan en la ayuda de la app el ejemplo que sirve y lo dicen.
+ *   - Riesgo por orden propia: {riesgo: 'alto'} pide «sí, confirmar» antes de hacerla, aunque la app no lo pida.
+ *   - «háblame» lee en voz alta cada aviso (pantallas dañadas, baja visión); «ya no me hables» lo quita; «¿qué dijiste?» repite el último.
+ *   - «no, no confirmo», «mejor no» y «no gracias» también cancelan una confirmación.
+ *
+ * Novedades v2.4 (30/11/2026): un solo motor para todas las aplicaciones.
+ *   - «deshaz», «me equivoqué», «control z» (opción deshacer: la aplicación dice cómo se deshace).
+ *   - El dictado también termina con «listo» o «ya terminé» dichos solos, y se cancela con «cancela» o «borra eso».
+ *   - Expresiones mexicanas: «pícale a …», «aplástale …», «échale …», «dale a …»; cortesías «ahorita», «porfis», «hazme el favor de».
+ *   - «espera» o «pausa el micrófono» deja de obedecer hasta «sigue escuchando», sin apagarlo.
+ *   - «lee más despacio», «lee más rápido», «lee normal» (opción velocidad).
+ *   - «restaurar» también pide confirmar. Botones repetidos sin límite («el once»).
+ *   - Ayuda propia de cada aplicación: nombreApp, ayudaBase (sus propios ejemplos o null para ocultar un grupo) y notaAyuda.
+ *   - Órdenes de prioridad alta (prioridad: 'alta'), que se revisan antes de «sube» y «baja».
+ *   - dictar({nombre, alCambiar, alTerminar}): dictado con puntuación hacia algo que no es un campo de texto.
  *
  * Novedades v2.2 (29/11/2026): la barra «Te escucho» es una franja de lado a lado con el micrófono dentro, y la página
  *   se recorre su altura (opción reservar; variables CSS --va-arriba y --va-abajo para apps de alto fijo). Los avisos se
@@ -69,7 +90,12 @@
     tiempoDictado: 8500,          // ms de pausa antes de cerrar el dictado automáticamente
     retardoReinicio: 220,         // ms de pausa al reiniciar escucha continua (reduce pitidos en Android)
     confirmarPeligrosos: true,    // pide confirmación por voz antes de tocar botones destructivos
-    patronPeligroso: /\b(eliminar|elimina|borrar|borra|suprimir|destruir|vaciar|restablecer|reemplazar todo|descartar|formatear|cancelar cuenta|cerrar sesion|salir sin guardar|pagar|transferir|revocar)\b/,
+    patronPeligroso: /\b(eliminar|elimina|borrar|borra|suprimir|destruir|vaciar|restablecer|restaurar|restaura|reemplazar todo|descartar|formatear|cancelar cuenta|cerrar sesion|salir sin guardar|pagar|transferir|revocar)\b/,
+    nombreApp: '',                // nombre que aparece en el título de la ayuda («Órdenes de voz de …»)
+    ayudaBase: null,              // { 'Escribir': ['escribe Ana en nombre'], 'Moverte': null } cambia los ejemplos de un grupo general o lo oculta
+    notaAyuda: '',                // texto al pie de la ayuda (por ejemplo, un aviso de privacidad propio)
+    deshacer: null,               // function() que deshace el último cambio de la aplicación («deshaz», «me equivoqué»)
+    velocidad: 1,                 // velocidad de lectura en voz alta (0.6 a 1.6); «lee más despacio / más rápido» la cambia
     ia: null,                     // async function(texto, contexto) -> acción | [acciones] | null
     alNoEntender: null,           // function(texto) cuando nada lo entendió
     alOir: null,                  // function(texto) cada vez que oye una frase final
@@ -77,13 +103,16 @@
       escucho: 'Te escucho',
       pista: 'Di una orden, por ejemplo «baja la pantalla». «Qué decir» muestra todas.',
       dictando: 'Dictando en',
-      pistaDictado: 'Habla con calma. Di «terminar dictado» o «listo ya» al acabar.',
+      pistaDictado: 'Habla con calma. Di «listo» o «terminar dictado» al acabar.',
+      enEspera: 'En espera', pistaEspera: 'No obedezco hasta que digas «sigue escuchando».',
       ayuda: '📋 Qué decir', apagar: 'Apagar', listo: 'Listo', entendido: 'Entendido',
       noEntendi: 'No entendí «{t}». Di «ayuda» para ver ejemplos.',
       sinNavegador: 'El micrófono necesita Google Chrome o Microsoft Edge, con internet.',
       sinPermiso: 'Permite el micrófono en el navegador (el ícono junto a la dirección) y vuelve a tocar el micrófono.',
       sinRed: 'El reconocimiento de voz necesita internet.',
-      sinMicrofono: 'No encuentro un micrófono en este aparato.'
+      sinMicrofono: 'No encuentro un micrófono en este aparato.',
+      internet: 'Aviso: el micrófono necesita internet. Para entender tu voz, el navegador la envía a su servicio de reconocimiento (en Chrome, Google). Sin internet puedes usar el teclado.',
+      sinInternetAhora: 'Sin internet el micrófono no funciona: para entender tu voz, el navegador la envía a su servicio en línea. Conéctate o usa el teclado.'
     }
   };
 
@@ -99,7 +128,7 @@
   /* ------------------------------------------------------------------ texto y lematización */
   function nrm(s) {
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/[¿?¡!.,;:«»"()]/g, ' ').replace(/\s+/g, ' ').trim();
+      .replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim(); // 2.4: íconos y emojis pegados («🔍Explorar») no cambian la palabra
   }
   var NUMS = {
     uno: 1, una: 1, primero: 1, primera: 1, primer: 1,
@@ -111,7 +140,8 @@
     siete: 7, septimo: 7, septima: 7,
     ocho: 8, octavo: 8, octava: 8,
     nueve: 9, noveno: 9, novena: 9,
-    diez: 10, decimo: 10, decima: 10
+    diez: 10, decimo: 10, decima: 10,
+    once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20
   };
   var VACIAS = {};
   'el la los las lo un una unos unas de del al en a y con para por mi tu su sus'.split(' ').forEach(function (w) { VACIAS[w] = 1; });
@@ -129,8 +159,9 @@
     var prev;
     do {
       prev = s;
-      s = s.replace(/\b(por favor|porfa|porfavor|please)\b/g, ' ').replace(/\s+/g, ' ').trim()
-        .replace(/^(oye|oiga|ey|hey|bueno|a ver|ahora|ok|okay|vale|este|mmm|eh|entonces|y)\s+/, '')
+      s = s.replace(/\b(por favor|porfa|porfavor|porfis|please)\b/g, ' ').replace(/\s+(gracias|rapido|rapidito)$/, '').replace(/\s+/g, ' ').trim()
+        .replace(/^(oye|oiga|ey|hey|bueno|a ver|ahora|ahorita|ahora si|ok|okay|vale|este|mmm|eh|entonces|pues|y)\s+/, '')
+        .replace(/^(hazme el favor de|haz el favor de|me haces el favor de|trata de|intenta)\s+/, '')
         .replace(/^(me )?(puedes|podrias|podria|pudieras|quieres|quisieras|puede|podrian)\s+(me\s+)?/, '')
         .replace(/^(quiero|quisiera|necesito|me gustaria|deseo)( que)?\s+/, '')
         .replace(/^(ayudame a|ayudame)\s+/, '');
@@ -166,7 +197,7 @@
     return p < 0.6 ? 0 : p * 0.7 + c * 0.3 + (p === 1 && c === 1 ? 0.5 : 0);
   }
 
-  var VERBOS = /^(?:(?:ver|verlo|abre|abrir|abra|abreme|cierra|cerrar|oculta|ocultar|ve a|ve al|ir a|ir al|vamos a|vamos al|entra a|entra al|entrar a|muestra|muestrame|ensename|selecciona|seleccionar|elige|elegir|escoge|toca|tocar|presiona|presionar|pulsa|oprime|aprieta|da clic en|dale clic a|dale clic en|haz clic en|clic en|click en|click|activa|activar|desactiva|desactivar|marca|marcar|desmarca|desmarcar|palomea|despalomea|el boton|boton|la opcion|opcion|la pestana|pestana|el enlace|enlace|la liga|liga)\s+)+/;
+  var VERBOS = /^(?:(?:ver|verlo|abre|abrir|abra|abreme|cierra|cerrar|oculta|ocultar|ve a|ve al|ir a|ir al|vamos a|vamos al|entra a|entra al|entrar a|muestra|muestrame|ensename|selecciona|seleccionar|elige|elegir|escoge|toca|tocar|presiona|presionar|pulsa|oprime|aprieta|picale a|picale en|picale|pica|aplastale a|aplastale|aplasta|echale|dale a|da clic en|dale clic a|dale clic en|haz clic en|clic en|click en|click|activa|activar|desactiva|desactivar|marca|marcar|desmarca|desmarcar|palomea|despalomea|el boton|boton|la opcion|opcion|la pestana|pestana|el enlace|enlace|la liga|liga)\s+)+/;
 
   /* ------------------------------------------------------------------ recorrido DOM + Shadow DOM */
   function consultarProfundo(raiz, selector) {
@@ -479,7 +510,7 @@
       var br = document.createElement('div'); br.id = 'va-barra'; br.setAttribute('role', 'status'); br.hidden = true;
       br.addEventListener('click', function (e) {
         var a = e.target.closest('[data-va]'); if (!a) return;
-        if (a.dataset.va === 'ayuda') ayuda(); else if (a.dataset.va === 'apagar') apagar(); else if (a.dataset.va === 'listo') finDictado();
+        if (a.dataset.va === 'ayuda') ayuda(); else if (a.dataset.va === 'apagar') apagar(); else if (a.dataset.va === 'listo') finDictado(); else if (a.dataset.va === 'seguir') seguir();
       });
       document.body.appendChild(br);
     }
@@ -512,13 +543,17 @@
     if (!franjaObs && typeof ResizeObserver !== 'undefined') { franjaObs = new ResizeObserver(medirFranja); franjaObs.observe(b); }
     b.hidden = !VZ.on; if (!VZ.on) { medirFranja(); return; }
     var T = OPC.textos;
-    b.innerHTML = VZ.modo === 'dictado'
+ b.classList.toggle('va-espera', !!VZ.espera);
+    b.innerHTML = VZ.espera && VZ.modo !== 'dictado'
+      ? '<span class="va-p"></span><span class="va-n"><b>' + esc(T.enEspera) + '</b><br><small>' + esc(T.pistaEspera) + '</small></span><span class="va-t"></span><button type="button" data-va="seguir">Sigue escuchando</button><button type="button" class="va-rojo" data-va="apagar">' + esc(T.apagar) + '</button>'
+      : VZ.modo === 'dictado'
       ? '<span class="va-p"></span><span class="va-n"><b>' + esc(T.dictando) + ': ' + esc(VZ.destN) + '</b><br><small>' + esc(T.pistaDictado) + '</small></span><span class="va-t">' + esc(VZ.txt) + '</span><button type="button" data-va="listo">' + esc(T.listo) + '</button>'
       : '<span class="va-p"></span><span class="va-n"><b>' + esc(T.escucho) + '</b><br><small>' + esc(T.pista) + '</small></span><span class="va-t">' + esc(enmascara(VZ.txt)) + '</span><button type="button" data-va="ayuda">' + esc(T.ayuda) + '</button><button type="button" class="va-rojo" data-va="apagar">' + esc(T.apagar) + '</button>';
     medirFranja();
   }
   var avisoT = 0;
   function aviso(t, ms) {
+    VZ.ultAviso = t;
     var a = $('#va-aviso'); if (!a) return;
     var bt = $('#va-barra'), vt = bt && !bt.hidden && bt.querySelector('.va-t');
     clearTimeout(avisoT);
@@ -530,7 +565,7 @@
       avisoT = setTimeout(function () { a.classList.remove('ver'); }, ms || 2600);
     }
     // Evita pisar lectores de pantalla externos salvo que leerRespuestas esté explícitamente activo
-    if (OPC.leerRespuestas && !(window.speechSynthesis && speechSynthesis.speaking)) decir(t);
+    if (OPC.leerRespuestas) decir(t); // 2.5: «háblame» lee cada aviso (decir() corta la lectura anterior)
   }
   /* lee en trozos (Chrome corta los textos largos) y marca que la página habla, para no obedecer su propio eco */
   function decir(t) {
@@ -543,7 +578,7 @@
       trozos.forEach(function (x, i) {
         if (!x.trim()) return;
         var u = new SpeechSynthesisUtterance(x.trim());
-        u.lang = OPC.idioma; if (voz) u.voice = voz;
+        u.lang = OPC.idioma; if (voz) u.voice = voz; u.rate = Math.min(1.6, Math.max(0.6, +OPC.velocidad || 1));
         u.onstart = function () { VZ.hablando = true; };
         u.onend = u.onerror = function () { if (i === trozos.length - 1 || !speechSynthesis.pending) { VZ.hablando = false; VZ.finHabla = Date.now(); } };
         speechSynthesis.speak(u);
@@ -563,9 +598,25 @@
     ['Dictado largo con puntuación y corrección', ['escribe en comentarios', 'coma', 'punto', 'nueva línea', 'borra la última palabra', 'terminar dictado']],
     ['Moverte', ['regresa', 'regresa a la página anterior', 've al inicio', 'adelante', 'recarga la página']],
     ['Ventanas y confirmaciones', ['entendido', 'cerrar', 'sí confirmar', 'cancelar']],
-    ['Leer en voz alta', ['lee la pantalla', 'lee esto', 'calla']],
-    ['Control', ['otra vez', 'apaga el micrófono', 'ayuda']]
+    ['Leer en voz alta', ['lee la pantalla', 'lee esto', 'calla', 'lee más despacio', 'lee más rápido']],
+    ['Corregir', ['deshaz', 'me equivoqué', 'otra vez']],
+    ['Preguntar o pedir que no se haga', ['¿cómo puedo …?', '¿se puede …?', 'no lo hagas']],
+    ['Respuestas en voz alta', ['háblame', '¿qué dijiste?', 'ya no me hables']],
+    ['Control', ['espera', 'sigue escuchando', 'apaga el micrófono', 'ayuda']]
   ];
+  /* cada aplicación puede cambiar los ejemplos de un grupo general (o quitarlo con null) para no mostrar ejemplos ajenos */
+  function grupoBase(g) {
+    var o = OPC.ayudaBase;
+    if (!o || !Object.prototype.hasOwnProperty.call(o, g[0])) return g;
+    return o[g[0]] ? [g[0], o[g[0]]] : null;
+  }
+  function gruposAyuda() {
+    var grupos = AYUDA_EXTRA.concat(AYUDA_BASE.slice(1).map(grupoBase).filter(Boolean));
+    var propios = COMANDOS.filter(function (c) { return c.ejemplos && c.ejemplos.length && !c.enAyuda; }).map(function (c) { return [c.nombre || 'Comando', c.ejemplos]; });
+    grupos = propios.concat(grupos);
+    if (grupoBase(AYUDA_BASE[0])) grupos.unshift(grupoBase(AYUDA_BASE[0]));
+    return grupos;
+  }
   function ayuda() {
     var cont = $('#va-ayuda');
     if (!cont) {
@@ -573,13 +624,12 @@
       cont.addEventListener('click', function (e) { if (e.target === cont || e.target.closest('[data-va="cerrar"]')) cerrarAyuda(); });
       document.body.appendChild(cont);
     }
-    var grupos = AYUDA_EXTRA.concat(AYUDA_BASE.slice(1));
-    COMANDOS.forEach(function (c) { if (c.ejemplos && c.ejemplos.length && !c.enAyuda) grupos.unshift([c.nombre || 'Comando', c.ejemplos]); });
-    grupos.unshift(AYUDA_BASE[0]); // moverse por la pantalla va siempre primero
-    cont.innerHTML = '<div class="va-dlg" role="dialog" aria-modal="true" aria-labelledby="va-ay-t"><h2 id="va-ay-t">Órdenes de voz</h2>' +
+    var grupos = gruposAyuda(); // pantalla primero, luego las órdenes propias en el orden de la app, luego las generales
+    cont.innerHTML = '<div class="va-dlg" role="dialog" aria-modal="true" aria-labelledby="va-ay-t"><h2 id="va-ay-t">Órdenes de voz' + (OPC.nombreApp ? ' de ' + esc(OPC.nombreApp) : '') + '</h2>' +
+      '<p><b>El micrófono necesita internet:</b> para entender tu voz, el navegador la envía a su servicio de reconocimiento (en Chrome, Google). Sin internet puedes usar el teclado.</p>' +
       '<p>Toca el micrófono y habla como le hablarías a una persona. Puedes decir «por favor» y encadenar órdenes con «y luego».</p><ul>' +
       grupos.map(function (g) { return '<li><b>' + esc(g[0]) + ':</b> ' + g[1].map(function (x) { return '«' + esc(x) + '»'; }).join(', ') + '.</li>'; }).join('') +
-      '</ul><p style="font-size:14px">Usa el reconocimiento de voz del navegador (Chrome o Edge): necesita internet y permiso para el micrófono.</p>' +
+      '</ul><p style="font-size:14px">' + (OPC.notaAyuda ? esc(OPC.notaAyuda) + ' ' : '') + 'Funciona en Chrome o Edge y pide permiso para usar el micrófono. Alt+M lo prende y lo apaga.</p>' +
       '<div class="va-acts"><button type="button" data-va="cerrar">' + esc(OPC.textos.entendido) + '</button></div></div>';
     cont.hidden = false;
     var bt = cont.querySelector('[data-va="cerrar"]'); if (bt) bt.focus();
@@ -591,10 +641,14 @@
   function encender() {
     if (VZ.on) return;
     if (!SR) { aviso(OPC.textos.sinNavegador, 4500); return; }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { aviso(OPC.textos.sinInternetAhora, 7000); return; } // 2.5.1
     var r = nuevoRec(); if (!r) { aviso('No se pudo encender el micrófono.'); return; }
     VZ.rec = r; VZ.on = true; VZ.modo = 'orden'; VZ.txt = '';
     try { r.start(); } catch (e) {}
-    guardarEstado(); barra(); aviso('Micrófono encendido. Di una orden.');
+    guardarEstado(); barra();
+    var visto = null; try { visto = localStorage.getItem('va-aviso-internet'); } catch (e) {}
+    if (!visto) { aviso(OPC.textos.internet, 9000); try { localStorage.setItem('va-aviso-internet', '1'); } catch (e) {} } // 2.5.1: la primera vez en este aparato
+    else aviso('Micrófono encendido. Di una orden.');
   }
   /* cada escucha usa un reconocedor nuevo: algunos Android no se dejan volver a encender con el mismo */
   function reiniciar() {
@@ -631,12 +685,13 @@
     return r;
   }
   function apagar() {
-    VZ.on = false; clearTimeout(VZ.tm); clearTimeout(reinicioT);
+    VZ.on = false; VZ.espera = false; clearTimeout(VZ.tm); clearTimeout(reinicioT);
     limpiarBadges(); VZ.pendiente = null;
     if (VZ.modo === 'dictado') finDictado();
     try { VZ.rec && VZ.rec.stop(); } catch (e) {}
     VZ.rec = null; VZ.modo = 'orden'; guardarEstado(); barra();
   }
+  function guardarVel() { try { localStorage.setItem('va-velocidad', String(OPC.velocidad)); } catch (e) {} }
   function guardarEstado() {
     if (OPC.recordar) try { localStorage.setItem(OPC.recordar, VZ.on ? '1' : '0'); } catch (e) {}
     if (OPC.alCambiar) try { OPC.alCambiar(VZ.on); } catch (e) {}
@@ -679,22 +734,26 @@
   }
   function valorDe(el) { return el.isContentEditable ? el.textContent : el.value || ''; }
   function dictarEn(el, nombre) {
-    VZ.modo = 'dictado'; VZ.dest = el; VZ.destN = nombre; VZ.txt = ''; VZ.base = valorDe(el).replace(/\s+$/, ''); clearTimeout(VZ.tm); barra();
-    el.focus(); el.scrollIntoView && el.scrollIntoView({ block: 'center' });
+    var propio = !!(el && el.vaPropio);
+    VZ.modo = 'dictado'; VZ.dest = el; VZ.destN = nombre; VZ.txt = ''; VZ.base = propio ? '' : valorDe(el).replace(/\s+$/, ''); clearTimeout(VZ.tm); VZ.espera = false; barra();
+    if (!propio) { el.focus(); el.scrollIntoView && el.scrollIntoView({ block: 'center' }); }
     VZ.tm = setTimeout(finDictado, OPC.tiempoDictado * 2);
   }
   /* lo dictado se ve en el campo mientras se habla */
   function volcarDictado() {
     var d = VZ.dest; if (!d) return;
+    if (d.vaPropio) { if (d.alCambiar) try { d.alCambiar(VZ.txt); } catch (e) {} return; }
     var t = VZ.txt, b = VZ.base;
     var junto = !b ? t : !t ? b : b + (/\n$/.test(b) ? '' : ' ') + t;
     ponValor(d, d.tagName === 'INPUT' ? junto.replace(/\n/g, ' ') : junto, false);
   }
   function finDictado() {
-    clearTimeout(VZ.tm); var d = VZ.dest, t = VZ.txt.trim();
-    if (d) volcarDictado();
+    clearTimeout(VZ.tm); var d = VZ.dest, t = VZ.txt.trim(), cancelado = VZ.cancelado;
+    VZ.cancelado = false;
+    if (d && !d.vaPropio) volcarDictado();
     VZ.modo = 'orden'; VZ.dest = null; VZ.txt = ''; VZ.base = '';
-    if (d && t) aviso('Escrito: «' + t.slice(0, 80) + (t.length > 80 ? '…' : '') + '»');
+    if (d && d.vaPropio) { if (!cancelado && d.alTerminar) try { d.alTerminar(t); } catch (e) { console.error('[VozAccesible]', e); } if (cancelado) aviso('Dictado cancelado.'); else if (t) aviso('Escrito: «' + t.slice(0, 80) + (t.length > 80 ? '…' : '') + '»'); barra(); return; }
+    if (cancelado) aviso('Dictado cancelado.'); else if (d && t) aviso('Escrito: «' + t.slice(0, 80) + (t.length > 80 ? '…' : '') + '»');
     barra();
   }
   /* «coma», «punto y aparte», «abre interrogación»… también dentro de una frase larga */
@@ -740,7 +799,7 @@
     if (/^(signo de interrogacion|abre interrogacion)$/.test(s)) return (actual + ' ¿').trim();
     if (/^(cierra interrogacion)$/.test(s)) return actual.replace(/\s+$/, '') + '?';
     if (/^(signo de admiracion|signo de exclamacion)$/.test(s)) return actual.replace(/\s+$/, '') + '!';
-    if (/^(borra la ultima palabra|borrar ultima palabra|borra ultima palabra|deshacer|corrige)$/.test(s)) {
+    if (/^(borra la ultima palabra|borrar ultima palabra|borra ultima palabra|quita la ultima palabra|deshacer|deshaz|corrige)$/.test(s)) {
       return actual.replace(/\s*\S+\s*$/, '');
     }
     if (/^(borra todo|limpia todo)$/.test(s)) return '';
@@ -750,7 +809,8 @@
   }
   function enDictado(t) {
     var s = nrm(t), cierre = /\s*\b(terminar dictado|termina dictado|termina el dictado|fin del dictado|fin dictado|listo ya|ya termine|termine de dictar|punto final)$/;
-    if (/^(cancela dictado|cancelar dictado|cancela el dictado|olvidalo)$/.test(s)) { VZ.txt = ''; return finDictado(); }
+    if (/^(cancela dictado|cancelar dictado|cancela el dictado|olvidalo|cancela|cancelar|borra eso)$/.test(s)) { VZ.txt = ''; VZ.cancelado = true; return finDictado(); }
+    if (/^(listo|ya|ya esta|terminar|termine|ya acabe)$/.test(s)) return finDictado(); // dichos solos cierran; dentro de una frase son texto
     var mc = s.match(cierre);
     if (mc) {
       var antes = t.split(/\s+/).slice(0, s.replace(cierre, '').split(' ').filter(Boolean).length).join(' ');
@@ -871,7 +931,14 @@
     var s = limpia(t);
     VZ.txt = t; barra();
     if (!s) return;
-    if (!repetida && !/^(otra vez|de nuevo|repite|repitelo)$/.test(s)) VZ.ult = t;
+    if (!repetida && !/^(otra vez|de nuevo|repite|repitelo|repite eso|lo mismo)$/.test(s)) VZ.ult = t;
+
+    // 0) en espera: solo se oye la orden de seguir (o la de apagar)
+    if (VZ.espera) {
+      if (/^(sigue escuchando|sigue|continua escuchando|ya puedes escuchar|vuelve a escuchar|reanuda el microfono|reanuda|escuchame|ya)$/.test(s)) { seguir(); return; }
+      if (/^(apaga|apagar)( el)? (microfono|micro|mic)$/.test(s)) { apagar(); return; }
+      return;
+    }
 
     // 0a) confirmación pendiente de acción crítica
     if (VZ.pendiente) {
@@ -883,7 +950,7 @@
         ejecutarClicSeguro(pend.el, pend.s, true);
         return;
       }
-      if (/^(no|cancelar|cancela|olvidalo|detente)$/.test(s)) {
+      if (/^(no|cancelar|cancela|olvidalo|detente|no confirmo|no no confirmo|no no|mejor no|no gracias|no lo hagas|todavia no|aun no)$/.test(s)) {
         aviso('Acción cancelada.');
         return;
       }
@@ -891,7 +958,7 @@
 
     // 0b) desambiguación numérica activa («el dos», «toca el 3»)
     if (VZ.candidatos && VZ.candidatos.length) {
-      var mIdx = s.match(/^(?:toca |elige |selecciona |abre )?(?:el |la |numero |opcion )?(uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|primero|primera|segundo|segunda|tercero|tercera|cuarto|cuarta|quinto|quinta|sexto|sexta|septimo|septima|octavo|octava|noveno|novena|decimo|decima|\d+)$/);
+      var mIdx = s.match(/^(?:toca |elige |selecciona |abre )?(?:el |la |numero |opcion )?(uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|primero|primera|segundo|segunda|tercero|tercera|cuarto|cuarta|quinto|quinta|sexto|sexta|septimo|septima|octavo|octava|noveno|novena|decimo|decima|\d+)$/);
       if (mIdx) {
         var idx = NUMS[mIdx[1]] || +mIdx[1];
         var elegido = VZ.candidatos[idx - 1];
@@ -906,19 +973,22 @@
       limpiarBadges();
     }
 
-    // 1) desplazarse o regresar: van antes que todo porque la frase no nombra nada más
+    // 0c) respuestas en voz alta («háblame», «¿qué dijiste?»): antes de las negaciones, porque «no te oí» no es una negación
+    if (vozHablame(s)) return;
+    // 0d) negaciones: lo que se pide NO hacer nunca se ejecuta
+    if (esNegacion(s)) { aviso('Entendido: no lo haré.', 2600); return; }
+    // 0e) preguntas «¿cómo puedo…?»: se explican con la ayuda de la app, no se ejecutan
+    var tema = temaDePregunta(s, t);
+    if (tema !== null) { explicar(tema ? original(t, tema) : tema); return; }
+    // 1) órdenes de la aplicación marcadas como prioritarias (p. ej. «sube» con una pieza elegida mueve la pieza)
+    if (probarComandos(s, t, true)) return;
+    // 2) desplazarse o regresar: van antes que lo demás porque la frase no nombra nada más
     if (vozScroll(s) || vozAtras(s)) return;
-    // 2) comandos propios de la aplicación
-    for (var i = 0; i < COMANDOS.length; i++) {
-      var c = COMANDOS[i], m = null;
-      if (c.patron instanceof RegExp) m = s.match(c.patron);
-      else if (typeof c.patron === 'string') m = nrm(c.patron) === s ? [s] : null;
-      else if (typeof c.patron === 'function') m = c.patron(s, t) ? [s] : null;
-      if (m) { try { if (c.hacer(m, s, t) !== false) return; } catch (e) { console.error('[VozAccesible]', e); return; } }
-    }
-    // 3) comandos generales
+    // 3) comandos propios de la aplicación
+    if (probarComandos(s, t, false)) return;
+    // 4) comandos generales
     if (base(s, t)) return;
-    // 4) otra inteligencia
+    // 5) otra inteligencia
     if (typeof OPC.ia === 'function') {
       aviso('Pensando…', 1500);
       Promise.resolve(OPC.ia(t, describirPantalla())).then(function (r) {
@@ -931,6 +1001,78 @@
     }
     noEntendi(t);
   }
+  function probarComandos(s, t, alta) {
+    for (var i = 0; i < COMANDOS.length; i++) {
+      var c = COMANDOS[i], m = null;
+      if ((c.prioridad === 'alta') !== alta) continue;
+      if (c.patron instanceof RegExp) m = s.match(c.patron);
+      else if (typeof c.patron === 'string') m = nrm(c.patron) === s ? [s] : null;
+      else if (typeof c.patron === 'function') m = c.patron(s, t) ? [s] : null;
+      if (m && c.riesgo === 'alto' && OPC.confirmarPeligrosos) {
+        // 2.5: una orden propia de riesgo alto se confirma aunque la aplicación no lo pida
+        VZ.pendiente = { el: document.body, hasta: Date.now() + 15000, accion: (function (c, m) { return function () { try { c.hacer(m, s, t); } catch (e) { console.error('[VozAccesible]', e); } }; })(c, m) };
+        aviso('¿Seguro que quieres «' + (c.nombre || t) + '»? Di «sí, confirmar» o «cancelar».', 6000);
+        return true;
+      }
+      if (m) { try { if (c.hacer(m, s, t) !== false) return true; } catch (e) { console.error('[VozAccesible]', e); return true; } }
+    }
+    return false;
+  }
+  /* ---- 2.5: negaciones ---- */
+  function esNegacion(s) {
+    if (/^(ya no escuches|no escuches un momento|no|no no)$/.test(s)) return false; // órdenes del motor; un «no» suelto se atiende abajo
+    if (/^(ni se te ocurra|no se te ocurra|no vayas a|no quiero que|no quiero|no hagas|no debes|no tienes que|no es necesario|no hace falta|ya no|mejor no|evita|tampoco|nunca|jamas)\b/.test(s)) return true;
+    if (/^no (lo |la |los |las |le |les |me |nos |se )?\w+(es|as|en|an|e|a)\b/.test(s)) return true; // «no borres», «no lo toques», «no abras»
+    return false;
+  }
+  /* ---- 2.5: preguntas sobre cómo se hace algo ---- */
+  var PREGUNTA = /^(?:como|de que manera|de que forma|que (?:digo|tengo que decir|le digo|debo decir))\b(.*)$|^(?:se puede|puedo|es posible|sabes|se vale)\b(.*)$/;
+  function temaDePregunta(s, t) {
+    var m = s.match(PREGUNTA); if (!m) return null;
+    var resto = (m[1] != null ? m[1] : m[2] || '').trim();
+    // «cómo voy» (El cajero) no es una pregunta sobre la voz: hace falta un verbo de «hacer» o de «decir», o el signo de pregunta
+    if (m[1] != null && !/\b(puedo|podemos|se puede|hago|hacemos|hace|hacer|le hago|lo hago|tengo que|debo|digo|decir|le pico|pico|toco)\b/.test(s) && !/[?¿]/.test(t)) return null;
+    return resto.replace(/^(puedo|podemos|se puede|le hago para|lo hago para|hago para|se hace para|hago|hacemos|se hace|le hago|lo hago|tengo que decir para|tengo que|debo|digo para|le digo para|decir para|para|a|que)\s+/g, '')
+      .replace(/^(puedo|para|que|le|lo|se)\s+/, '').trim();
+  }
+  /* raíz de cada palabra: sin terminación verbal («unir», «une» -> «un»; «pinto», «pinta» -> «pint»), sin números ni palabras vacías */
+  function raices(t) {
+    return canon(t).filter(function (w) { return w.length > 2 && !/^\d+$/.test(w) && !/^(para|como|que|con|por|una|uno|los|las|del|esta|este|algo|mas|muy)$/.test(w); })
+      .map(function (w) { var r = w.length > 2 ? w.replace(/(ar|er|ir|as|es|an|en|a|e|o)$/, '') : w; return (r.length >= 2 ? r : w).slice(0, 4); });
+  }
+  function explicar(tema) {
+    var R = raices(tema), mejor = null, ms = 0;
+    if (R.length) gruposAyuda().forEach(function (g) {
+      var G = raices(g[0]);
+      g[1].forEach(function (ej) {
+        var E = raices(ej), n = 0;
+        R.forEach(function (r) { n += E.indexOf(r) >= 0 ? 1 : G.indexOf(r) >= 0 ? 0.5 : 0; }); // el ejemplo pesa más que el nombre del grupo
+        // a igual coincidencia gana el ejemplo más preciso: el que coincide en más de sus propias palabras
+        n = n / R.length + 0.01 * (E.length ? E.filter(function (e) { return R.indexOf(e) >= 0; }).length / E.length : 0);
+        if (n > ms) { ms = n; mejor = ej; }
+      });
+    });
+    if (mejor && ms >= 0.5) aviso('Para eso di: «' + mejor + '».', 5000);
+    else aviso(tema ? 'No encontré cómo hacer «' + tema + '» con la voz aquí. Di «ayuda» para ver todo.' : 'Di «ayuda» para ver todo lo que puedes decir.', 5000);
+  }
+  /* ---- 2.5: respuestas en voz alta ---- */
+  function vozHablame(s) {
+    if (/^(hablame|respondeme en voz alta|contestame en voz alta|dime en voz alta lo que haces|lee lo que haces|modo voz|modo hablado|activa las respuestas en voz)$/.test(s)) {
+      OPC.leerRespuestas = true; try { localStorage.setItem('va-hablame', '1'); } catch (e) {}
+      aviso('Te diré en voz alta lo que haga.'); return true;
+    }
+    if (/^(ya no me hables|no me hables|deja de hablarme|modo silencio|silencia las respuestas|ya no me leas|no me leas)$/.test(s)) {
+      OPC.leerRespuestas = false; try { localStorage.setItem('va-hablame', '0'); } catch (e) {}
+      try { speechSynthesis.cancel(); } catch (e) {}
+      aviso('Ya no leeré los avisos.'); return true;
+    }
+    if (/^(que dijiste|que me dijiste|repite lo que dijiste|dimelo otra vez|no te oi|no te escuche|no escuche|que hiciste)$/.test(s)) {
+      decir(VZ.ultAviso || 'Todavía no he dicho nada.'); return true;
+    }
+    return false;
+  }
+  function esperar() { VZ.espera = true; clearTimeout(VZ.tm); barra(); }
+  function seguir() { if (!VZ.espera) return; VZ.espera = false; barra(); aviso('Te escucho otra vez.'); }
   function noEntendi(t) {
     if (OPC.alNoEntender) try { if (OPC.alNoEntender(t) === true) return; } catch (e) {}
     aviso(OPC.textos.noEntendi.replace('{t}', enmascara(t)), 3200);
@@ -948,8 +1090,19 @@
   function base(s, t) {
     // micrófono y ayuda
     if (/^(apaga|apagar|desactiva|cierra|quita)( el)? (microfono|micro|mic)$|^(deja de escuchar|ya no escuches|silencio microfono)$/.test(s)) { apagar(); return true; }
-    if (/^(ayuda|que puedo decir|que puedo hacer|que digo|que decir|que le digo|comandos|ordenes|ordenes de voz|comandos de voz|como funciona|instrucciones)$/.test(s)) { ayuda(); return true; }
-    if (/^(otra vez|de nuevo|repite|repitelo)$/.test(s)) { if (VZ.ult) unaOrden(VZ.ult, true); return true; }
+    if (/^(ayuda|que puedo decir|que puedo hacer|que puedes hacer|que sabes hacer|que digo|que decir|que le digo|comandos|ordenes|ordenes de voz|comandos de voz|como funciona|instrucciones)$/.test(s)) { ayuda(); return true; }
+    if (/^(si|si confirmar|confirmo|confirmar|si confirmo)$/.test(s)) { aviso('No hay nada pendiente de confirmar.', 2600); return true; }
+    if (/^(no|no no)$/.test(s)) { aviso('De acuerdo.', 1800); return true; }
+    if (/^(otra vez|de nuevo|repite|repitelo|repite eso|lo mismo)$/.test(s)) { if (VZ.ult) unaOrden(VZ.ult, true); return true; }
+    if (/^(espera|esperame|espera un momento|un momento|pausa el microfono|pausa microfono|deja de escuchar un momento|no escuches un momento)$/.test(s)) { esperar(); return true; }
+    if (/^(deshaz|deshazlo|deshacer|deshaz eso|me equivoque|ups|eso no|asi no|control z|anula eso|regresa lo ultimo|quita lo ultimo que hiciste)$/.test(s)) {
+      if (typeof OPC.deshacer === 'function') { try { if (OPC.deshacer() !== false) aviso('Deshecho.'); else aviso('No hay nada que deshacer.'); } catch (e) { console.error('[VozAccesible]', e); } }
+      else aviso('Aquí no hay un cambio que se pueda deshacer por voz.', 3000);
+      return true;
+    }
+    if (/^(lee|leer|habla|leeme)( mas)? (despacio|lento|lentito|pausado)$|^mas despacio$/.test(s)) { OPC.velocidad = Math.max(0.6, (+OPC.velocidad || 1) - 0.2); guardarVel(); decir('Así leeré.'); return true; }
+    if (/^(lee|leer|habla|leeme)( mas)? (rapido|aprisa|de prisa)$|^mas rapido$/.test(s)) { OPC.velocidad = Math.min(1.6, (+OPC.velocidad || 1) + 0.2); guardarVel(); decir('Así leeré.'); return true; }
+    if (/^(lee|leer|habla)( a velocidad)? normal$|^velocidad normal$/.test(s)) { OPC.velocidad = 1; guardarVel(); decir('Así leeré.'); return true; }
     // ventanas
     if (/^(entendido|cerrar|cierra|cierra la ventana|cierra esto|cancelar|cancela|aceptar|acepta|ok|listo|salir|sal)$/.test(s)) {
       if (cerrarAyuda()) return true;
@@ -1103,6 +1256,8 @@
       else if (k === 'ayudaExtra') AYUDA_EXTRA = o.ayudaExtra || [];
       else OPC[k] = o[k];
     });
+    if (!('leerRespuestas' in o)) try { var hg = localStorage.getItem('va-hablame'); if (hg === '1') OPC.leerRespuestas = true; } catch (e) {}
+    if (!('velocidad' in o)) try { var vg = +localStorage.getItem('va-velocidad'); if (vg >= 0.6 && vg <= 1.6) OPC.velocidad = vg; } catch (e) {}
     var listo = function () {
       crearInterfaz(); barra(); // por si se encendió antes de que la página terminara de cargar
       if (VZ.iniciado) return;
@@ -1135,7 +1290,11 @@
     return api;
   }
   var api = {
-    version: '2.3', configurar: configurar,
+    version: '2.5.1', configurar: configurar, gruposAyuda: function () { return gruposAyuda(); }, esperar: esperar, seguir: seguir,
+    /* dictado con puntuación hacia algo que no es un campo: {nombre, alCambiar(texto), alTerminar(texto)} */
+    dictar: function (o) { o = o || {}; if (!VZ.on) encender(); dictarEn({ vaPropio: true, alCambiar: o.alCambiar, alTerminar: o.alTerminar }, o.nombre || 'el texto'); return api; },
+    dictarCampo: function (el, nombre) { if (!el) return api; if (!VZ.on) encender(); dictarEn(el, nombre || nombreCampo(el).trim().slice(0, 40) || 'el campo'); return api; },
+    get dictando() { return VZ.modo === 'dictado'; }, get enEspera() { return !!VZ.espera; },
     iniciar: iniciar, encender: encender, apagar: apagar, alternar: alternar, pausar: pausar, reanudar: reanudar,
     oir: oir, ejecutar: ejecutar, describirPantalla: describirPantalla,
     agregarComando: agregarComando, ayuda: ayuda, aviso: aviso, decir: decir,
