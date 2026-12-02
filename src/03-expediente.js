@@ -319,7 +319,7 @@ function vInformes(v) {
 
 /* ---------- Arranque ---------- */
 (async function () {
-  await abrirIDB();
+  if (!await abrirIDB()) marcarGuardado(false, 'no-abre');
   const previo = await leerEstado();
   if (previo && Array.isArray(previo.alumnos)) { DB = migrar(previo); if (previo.version !== DB.version) await idbOp('kv', 'readwrite', s => s.put(DB, 'estado')); }
   calcularHuellas();

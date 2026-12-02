@@ -258,6 +258,9 @@ nav.menu{top:var(--va-arriba,0px)}
  .pestanas a{flex:1 1 auto;text-align:center;border-bottom:2px solid var(--azul);border-radius:.5rem;padding:.45rem .5rem}
 }
 
+/* Aviso fijo cuando el aparato no puede guardar (1.12.1) */
+.sin-guardar{position:sticky;top:0;z-index:60;margin:0 0 1rem;font-size:1.1rem}
+
 </style>
 </head>
 <body>
@@ -1571,7 +1574,7 @@ nav.menu{top:var(--va-arriba,0px)}
 
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.12.0';
+const VERSION = '1.12.1';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1711,18 +1714,45 @@ function abrirIDB() {
     try {
       const r = indexedDB.open('evau', 1);
       r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('archivos'); };
-      r.onsuccess = () => { idb = r.result; res(true); };
+      r.onsuccess = () => {
+        idb = r.result; res(true);
+        // pide al navegador que no borre los datos por su cuenta (Safari los borra tras 7 días sin uso si no se piden)
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
+      };
       r.onerror = () => res(false);
     } catch (e) { res(false); }
   });
 }
+/* Si este aparato no puede guardar, EVAU lo dice siempre con un aviso fijo: nunca sigue como si nada.
+   El aviso desaparece solo cuando una escritura vuelve a funcionar. */
+let errorGuardado = null, vigiaGuardado = null;
+function marcarGuardado(ok, motivo) {
+  errorGuardado = ok ? null : (motivo || 'desconocido');
+  let b = document.getElementById('sin-guardar');
+  if (ok) { if (b) b.remove(); return; }
+  if (!document.body) return;
+  // cada pantalla reemplaza toda la página: mientras no se pueda guardar, el aviso se vuelve a poner
+  if (!vigiaGuardado) {
+    vigiaGuardado = new MutationObserver(() => { if (errorGuardado && !document.getElementById('sin-guardar')) marcarGuardado(false, errorGuardado); });
+    vigiaGuardado.observe(document.body, { childList: true });
+  }
+  if (!b) { b = document.createElement('div'); b.id = 'sin-guardar'; b.className = 'caja alerta sin-guardar'; b.setAttribute('role', 'alert'); document.body.prepend(b); }
+  b.innerHTML = '<p><strong>⚠ No se pudo guardar en este aparato.</strong> Lo que capture ahora puede perderse al cerrar EVAU. '
+    + 'Descargue un respaldo enseguida y revise que el navegador no esté en modo privado ni sin espacio.</p>'
+    + '<button type="button" id="sin-guardar-resp">Descargar respaldo ahora</button>';
+  b.querySelector('#sin-guardar-resp').onclick = () => exportarRespaldo();
+}
 function idbOp(almacen, modo, fn) {
+  const escribe = modo === 'readwrite';
   return new Promise(res => {
-    if (!idb) return res(undefined);
+    const falla = e => { if (escribe) marcarGuardado(false, e && e.name); res(undefined); };
+    if (!idb) return falla({ name: 'sin-base' });
     try {
       const tx = idb.transaction(almacen, modo); const q = fn(tx.objectStore(almacen));
-      tx.oncomplete = () => res(q && q.result); tx.onerror = () => res(undefined);
-    } catch (e) { res(undefined); }
+      tx.oncomplete = () => { if (escribe && errorGuardado) marcarGuardado(true); res(q && q.result); };
+      tx.onerror = () => falla(tx.error);
+      tx.onabort = () => falla(tx.error); // p. ej. sin espacio (QuotaExceededError): antes la promesa se quedaba esperando
+    } catch (e) { falla(e); }
   });
 }
 const leerEstado = () => idbOp('kv', 'readonly', s => s.get('estado'));
@@ -3007,7 +3037,7 @@ function vInformes(v) {
 
 /* ---------- Arranque ---------- */
 (async function () {
-  await abrirIDB();
+  if (!await abrirIDB()) marcarGuardado(false, 'no-abre');
   const previo = await leerEstado();
   if (previo && Array.isArray(previo.alumnos)) { DB = migrar(previo); if (previo.version !== DB.version) await idbOp('kv', 'readwrite', s => s.put(DB, 'estado')); }
   calcularHuellas();
