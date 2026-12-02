@@ -26,7 +26,7 @@ R7. Documentos con el formato de la USAER: tamaño carta, Arial 12 (tablas 11), 
 - Usar datos reales en pruebas o ejemplos: las CURP y personas que aparecen en el repositorio son ficticias (confirmado por Eduardo, 01/12/2026).
 - Editar `index.html` directamente, ni las pruebas de `herramientas/` sin la marca `[pruebas-aprobadas]`.
 - `catch` vacío al guardar en IndexedDB: si no se guardó, la usuaria debe saberlo.
-- Cambios de más de 400 líneas de `src/` en un solo paso.
+- Cambios de más de 400 líneas de `src/` en un solo paso. Excepción: Eduardo puede aprobar un cambio grande (p. ej. una actualización del motor de voz) con la marca `[cambio-grande-aprobado]` en el título al integrarlo; la IA nunca escribe esa marca.
 
 ## Trabajo con varias IA
 Leer esta ficha, `TRASPASO.md` y `docs/PROMPT_CONTINUIDAD.html` antes de empezar; actualizar `TRASPASO.md` al terminar.
