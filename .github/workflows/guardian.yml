@@ -1,0 +1,59 @@
+# Guardián 4D · revisa cada cambio contra Duplicación, Desviación, Diluvio y Disfraz.
+# Corre solo en GitHub; no cambia la app publicada. Repos públicos: costo $0.
+name: Guardián 4D
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Punto de comparación
+        run: |
+          BASE="${{ github.event.before }}"
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE" 2>/dev/null; then BASE=$(git rev-parse --verify -q HEAD~1 || git rev-parse HEAD); fi
+          [ "${{ github.event_name }}" = "pull_request" ] && BASE="${{ github.event.pull_request.base.sha }}"
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with: { node-version: "22" }
+      - name: "Errores reales de JavaScript (ESLint)"
+        run: |
+          cd .guardian && npm ci --silent && cd ..
+          npx --prefix .guardian eslint -c .guardian/eslint.config.mjs --no-config-lookup index.html sw.js
+      - name: "Auditor 4D (informe, no bloquea)"
+        run: python3 .guardian/auditar.py src/*.js | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: "Diluvio: tamaño del cambio en el código fuente"
+        run: |
+          N=$(git diff --numstat "$BASE" HEAD -- src/ | awk '{s+=$1+$2} END {print s+0}')
+          echo "Líneas cambiadas en el código fuente: $N" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$N" -gt 400 ]; then echo "::error::Cambio de $N líneas (límite 400). Divídelo en pasos más pequeños."; exit 1; fi
+      - name: "Disfraz: alerta si se tocaron las pruebas"
+        run: |
+          if git diff --name-only "$BASE" HEAD -- tests/ herramientas/prueba.py herramientas/prueba_accesibilidad.py herramientas/prueba_instalar.py | grep -q .; then
+            if ! git log --format=%B "$BASE"..HEAD | grep -q '\[pruebas-aprobadas\]'; then
+              echo "::error::Se modificaron pruebas sin la marca [pruebas-aprobadas] de Eduardo:"
+              git diff --name-only "$BASE" HEAD -- tests/ herramientas/prueba.py herramientas/prueba_accesibilidad.py herramientas/prueba_instalar.py; exit 1
+            fi
+          fi
+
+      - name: "Disfraz: index.html debe ser exactamente lo que sale de src/"
+        run: |
+          python3 herramientas/construir.py .
+          if ! git diff --quiet -- index.html; then
+            echo "::error::index.html no coincide con src/. Alguien lo editó a mano o olvidó correr construir.py."
+            git diff --stat -- index.html; exit 1
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Pruebas propias de EVAU (114 comprobaciones)
+        run: |
+          pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+          python3 herramientas/prueba.py
