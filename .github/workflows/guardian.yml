@@ -33,7 +33,13 @@ jobs:
         run: |
           N=$(git diff --numstat "$BASE" HEAD -- src/ | awk '{s+=$1+$2} END {print s+0}')
           echo "Líneas cambiadas en el código fuente: $N" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$N" -gt 400 ]; then echo "::error::Cambio de $N líneas (límite 400). Divídelo en pasos más pequeños."; exit 1; fi
+          if [ "$N" -gt 400 ]; then
+            if git log --format=%B "$BASE"..HEAD | grep -q '\[cambio-grande-aprobado\]'; then
+              echo "::warning::Cambio de $N líneas aceptado con la marca [cambio-grande-aprobado] de Eduardo." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Cambio de $N líneas (límite 400). Divídelo en pasos más pequeños, o Eduardo lo aprueba con la marca [cambio-grande-aprobado]."; exit 1
+            fi
+          fi
       - name: "Disfraz: alerta si se tocaron las pruebas"
         run: |
           if git diff --name-only "$BASE" HEAD -- tests/ herramientas/prueba.py herramientas/prueba_accesibilidad.py herramientas/prueba_instalar.py | grep -q .; then
