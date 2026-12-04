@@ -246,3 +246,6 @@ nav.menu{top:var(--va-arriba,0px)}
  .pestanas{flex-wrap:wrap;overflow:visible;border-bottom:0}
  .pestanas a{flex:1 1 auto;text-align:center;border-bottom:2px solid var(--azul);border-radius:.5rem;padding:.45rem .5rem}
 }
+
+/* Aviso fijo cuando el aparato no puede guardar (1.12.1) */
+.sin-guardar{position:sticky;top:0;z-index:60;margin:0 0 1rem;font-size:1.1rem}
