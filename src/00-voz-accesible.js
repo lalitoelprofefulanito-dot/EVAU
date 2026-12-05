@@ -1,10 +1,13 @@
 /*!
- * Voz Accesible 2.5.1: control por voz en español, en lenguaje natural, para cualquier página web.
+ * Voz Accesible 2.5.2: control por voz en español, en lenguaje natural, para cualquier página web.
  * Motor común de Organizatones para Preguntones, NoteKiebres, Vozcalizador, EVAU, Tandas de acomodo y El cajero
  * (Profr. Eduardo Kantún Martínez, con colaboración de IA). Licencia: úsese y adáptese libremente citando la fuente.
  *
  * Un solo archivo, sin dependencias. Usa el reconocimiento de voz del navegador (Chrome o Edge; necesita internet
  * y permiso para el micrófono). Funciona con una etiqueta script (src="voz-accesible.js"), pegado dentro de la página o como módulo (CommonJS/AMD).
+ *
+ * Novedades v2.5.2 (04/12/2026): «scroll up» / «scroll arriba» suben (antes bajaban: «scroll» contaba como abajo);
+ *   «avanza la pantalla», «siguiente pantalla» y «hasta el inicio» desplazan.
  *
  * Novedades v2.5.1 (30/11/2026): aviso claro de que el micrófono necesita internet (la primera vez en cada aparato, al principio
  *   de la ayuda y cuando no hay conexión: entonces no se enciende y lo explica).
@@ -840,20 +843,26 @@
      «regresa a la página anterior». Solo actúa si la frase no nombra otra cosa («baja el volumen» no desplaza). */
   var MV_RELLENO = {}; ('la el lo los las de del a al hacia para mas un una poco poquito tantito ligeramente mucho bastante harto pantalla pagina hoja vista ' +
     've ir vete quiero ver muestrame ensename me que por favor hasta todo toda en esta este donde estaba sigue ahi y lista texto').split(' ').forEach(function (w) { MV_RELLENO[w] = 1; });
-  var MV_ABAJO = /^(baja|bajale|bajala|bajar|bajando|vaya|abajo|desliza|deslizate|desplaza|desplazate|desplazar|scroll|scrol|escrol|desciende|descender|down)$/,
+  /* 2.5.2: «scroll», «desplaza» y «desliza» no dicen hacia dónde: sin otra palabra bajan, pero «scroll up» sube */
+  var MV_ABAJO = /^(baja|bajale|bajala|bajar|bajando|vaya|abajo|desciende|descender|avanza|avanzale|down)$/,
+    MV_NEUTRO = /^(desliza|deslizate|desplaza|desplazate|desplazar|scroll|scrol|escrol)$/,
     MV_ARRIBA = /^(sube|subele|subela|subir|subiendo|arriba|asciende|up)$/,
     MV_ATRAS = /^(regresa|regresar|regresate|regresame|atras|vuelve|volver|vuelvete|anterior)$/,
-    MV_FIN = /^(final|fondo|principio|comienzo)$/;
+    MV_FIN = /^(final|fondo|principio|comienzo|inicio)$/;
   function mvLee(s) {
-    var W = s.split(' ').filter(Boolean), r = { ab: 0, ar: 0, at: 0, W: W };
+    var W = s.split(' ').filter(Boolean), r = { ab: 0, ar: 0, at: 0, W: W }, neutro = 0, sig = 0;
     if (!W.length || W.length > 9) return null;
     for (var i = 0; i < W.length; i++) {
       var w = W[i];
       if (MV_ABAJO.test(w)) r.ab++; else if (MV_ARRIBA.test(w)) r.ar++; else if (MV_ATRAS.test(w)) r.at++;
+      else if (MV_NEUTRO.test(w)) neutro++;
+      else if (w === 'siguiente') sig++; // solo con «pantalla» o «página»: «siguiente» a secas es un botón
       else if (!MV_RELLENO[w] && !MV_FIN.test(w)) return null;
     }
+    if (sig) { if (!/\b(pantalla|pagina|hoja)\b/.test(s)) return null; r.ab++; }
+    if (neutro && !r.ab && !r.ar) r.ab++;
     r.fin = /\b(hasta abajo|al final|hasta el final|al fondo|hasta el fondo|todo abajo)\b/.test(s) || (/\bfinal\b/.test(s) && !r.ar);
-    r.ini = /\b(hasta arriba|al principio|hasta el principio|al comienzo|todo arriba)\b/.test(s);
+    r.ini = /\b(hasta arriba|al principio|hasta el principio|al comienzo|todo arriba|hasta el inicio)\b/.test(s);
     return r;
   }
   function zonaMayor() {
@@ -1290,7 +1299,7 @@
     return api;
   }
   var api = {
-    version: '2.5.1', configurar: configurar, gruposAyuda: function () { return gruposAyuda(); }, esperar: esperar, seguir: seguir,
+    version: '2.5.2', configurar: configurar, gruposAyuda: function () { return gruposAyuda(); }, esperar: esperar, seguir: seguir,
     /* dictado con puntuación hacia algo que no es un campo: {nombre, alCambiar(texto), alTerminar(texto)} */
     dictar: function (o) { o = o || {}; if (!VZ.on) encender(); dictarEn({ vaPropio: true, alCambiar: o.alCambiar, alTerminar: o.alTerminar }, o.nombre || 'el texto'); return api; },
     dictarCampo: function (el, nombre) { if (!el) return api; if (!VZ.on) encender(); dictarEn(el, nombre || nombreCampo(el).trim().slice(0, 40) || 'el campo'); return api; },
