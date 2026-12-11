@@ -536,19 +536,38 @@ async function combinarRespaldo(files) {
   $('[data-ok]', v).onclick = async () => {
     v.cerrar();
     const u = USUARIO.id; DB = acc;
-    const usados = new Set([...DB.evidencias, ...DB.documentos].map(x => x.id));
-    for (const id in archivos) if (usados.has(id) && !(await leerArchivo(id))) await guardarArchivo(id, await (await fetch(archivos[id])).blob());
+    const usados = new Set([...DB.evidencias, ...DB.documentos].map(x => x.id)), fallidos = [];
+    for (const id in archivos) if (usados.has(id) && !(await leerArchivo(id))) {
+      let ok = false; try { ok = await guardarArchivo(id, await aBlob(archivos[id])); } catch (e) { ok = false; }
+      if (!ok) fallidos.push(id);   // 1.16.0: ya no se pierde en silencio (auditoría, hallazgo 4)
+    }
     USUARIO = porId('usuarios', u) || USUARIO; calcularHuellas();
-    await guardar(partes.length === 1 ? 'Combinación del respaldo' + (partes[0].o.de ? ' de ' + partes[0].o.de : '') : 'Combinación de ' + partes.length + ' respaldos'); montar(); aviso(partes.length === 1 ? 'Respaldo combinado.' : partes.length + ' respaldos combinados.');
+    await guardar(partes.length === 1 ? 'Combinación del respaldo' + (partes[0].o.de ? ' de ' + partes[0].o.de : '') : 'Combinación de ' + partes.length + ' respaldos'); montar();
+    const hecho = partes.length === 1 ? 'Respaldo combinado.' : partes.length + ' respaldos combinados.';
+    if (fallidos.length) avisoArchivos(hecho, fallidos); else aviso(hecho);
   };
 }
 async function importarRespaldo(file) {
   try {
-    const o = await leerRespaldo(file);
-    const u = USUARIO.id; DB = migrar(o.datos); calcularHuellas(); await borrarArchivos();
-    for (const id in (o.archivos || {})) await guardarArchivo(id, await (await fetch(o.archivos[id])).blob());
-    USUARIO = porId('usuarios', u) || DB.usuarios[0]; await guardar('Restauración de respaldo'); montar(); aviso('Respaldo restaurado.');
+    /* 1.16.0 (auditoría, hallazgo 4): primero se revisa y se prepara todo; el aparato se toca solo al final y de una vez */
+    const o = await leerRespaldo(file), nuevo = migrar(o.datos), blobs = {}, fallidos = [];
+    for (const id in (o.archivos || {})) { try { blobs[id] = await aBlob(o.archivos[id]); } catch (e) { fallidos.push(id); } }
+    const antes = DB, quien = USUARIO, u = USUARIO.id;
+    DB = nuevo; calcularHuellas(); USUARIO = porId('usuarios', u) || DB.usuarios[0];
+    if (!(await guardarReemplazando('Restauración de respaldo', blobs))) {
+      DB = antes; USUARIO = quien; calcularHuellas();
+      avisoArchivos('No se pudo reemplazar: este aparato quedó exactamente como estaba. Revise que tenga espacio libre e intente de nuevo.', []); return;
+    }
+    montar(); if (fallidos.length) avisoArchivos('Respaldo restaurado.', fallidos); else aviso('Respaldo restaurado.');
   } catch (e) { aviso(e.paraMaestra || 'Ese archivo no es un respaldo válido de EVAU.'); }
+}
+const aBlob = async u => (await fetch(u)).blob();
+const nombreArchivo = id => { const x = porId('evidencias', id) || porId('documentos', id); return x ? x.nombre : 'archivo ' + id; };
+/* Aviso que no se va solo: lo que no se pudo copiar se dice siempre, con nombre */
+function avisoArchivos(texto, fallidos) {
+  const lista = fallidos.length ? `<p><strong>No se pudieron copiar ${fallidos.length === 1 ? 'este archivo' : 'estos ' + fallidos.length + ' archivos'}:</strong></p><ul>${fallidos.slice(0, 20).map(id => `<li>${esc(nombreArchivo(id))}</li>`).join('')}${fallidos.length > 20 ? `<li>… y ${fallidos.length - 20} más</li>` : ''}</ul><p>Lo demás sí quedó. Pida otra vez el respaldo a quien lo hizo para recuperar ${fallidos.length === 1 ? 'ese archivo' : 'esos archivos'}.</p>` : '';
+  const v = abrirModal(`<h2>Aviso</h2><p class="aviso-archivos">${esc(texto)}</p>${lista}<div class="fila"><button data-cerrar>Entendido</button></div>`);
+  $('[data-cerrar]', v).onclick = () => v.cerrar();
 }
 const CAMPOS_USAER = [{ k: 'unidad', label: 'Nombre de la unidad (como va en el encabezado)', req: 1 }, { k: 'cct', label: 'CCT de la unidad' }, { k: 'turno', label: 'Turno' }, { k: 'domicilio', label: 'Domicilio' }, { k: 'directora', label: 'Director(a) de la USAER (firma Vo. Bo.)' },
   { k: 'encabezado', label: 'Texto antes de la condición en el encabezado del plan', tipo: 'select', req: 1, opciones: ['CONDICIÓN DEL ALUMNO:', 'EL ALUMNO PRESENTA UNA BARRERA DE APRENDIZAJE Y PARTICIPACIÓN ASOCIADA A:'], ayuda: 'La revisión del plan señaló que las barreras están en el contexto y no en el alumno. Use la segunda opción solo si así lo exige el formato oficial.' },
