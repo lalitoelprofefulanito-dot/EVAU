@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.12.2)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.13.0)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -9,6 +9,7 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 - **Dictado por voz:** botón «🎙 Dictar» (Chrome o Edge, con internet y permiso de micrófono). Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. En cualquier celular también sirve el micrófono del teclado.
 
 ## Qué incluye
+- **Combinar dato por dato (1.13.0, auditoría del 11/12/2026):** cada ficha guarda cuándo cambió cada uno de sus datos (`_m.f`). Si en un aparato se cambió el teléfono de un alumno y en otro el tutor, al combinar quedan los dos (antes ganaba la ficha completa y se perdía uno). El resumen dice qué fichas se unieron, quién las cambió y cuándo, y avisa si un respaldo trae fechas en el futuro (reloj mal puesto). Los respaldos anteriores se siguen combinando como antes.
 - **Preferencias seguras (1.12.2):** el lugar del micrófono, la fecha del último respaldo y el «No, gracias» de instalar se guardan con una sola función. Si el navegador no deja guardarlas, EVAU las recuerda mientras siga abierta y avisa una vez; ya no aparece el aviso de «7 días sin respaldo» justo después de descargar uno.
 - **Aviso de guardado (1.12.1):** si el aparato no puede guardar los expedientes (modo privado, sin espacio o base bloqueada), EVAU lo dice con un aviso fijo y un botón para descargar el respaldo enseguida.
 - **Voz unificada (1.12.0, 30/11/2026):** motor común **Voz Accesible 2.5**, el mismo de Organizatones, NoteKiebres, Vozcalizador, Tandas de acomodo y El cajero; se actualiza con `voz-accesible/sincronizar.py` de Organizatones_para_Preguntones. La ventana «Órdenes de voz» se titula «Órdenes de voz de EVAU» y sus ejemplos son de EVAU («escribe en observación», «elige Matutino en turno», «soy Ana»). Nuevo: «espera» / «sigue escuchando», «lee más despacio», «pícale a …», y «restaurar» pide confirmar. Desde la 2.5 (30/11/2026): no obedece negaciones («no borres…»), explica en vez de ejecutar las preguntas «¿cómo puedo…?», y «háblame» lee los avisos en voz alta.

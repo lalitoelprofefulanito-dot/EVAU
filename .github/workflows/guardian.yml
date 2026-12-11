@@ -58,9 +58,10 @@ jobs:
           fi
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
-      - name: Pruebas propias de EVAU (114 comprobaciones)
+      - name: Pruebas propias de EVAU (114 comprobaciones y las de la auditoría)
         run: |
           pip install playwright==1.63.0 pillow
           python -m playwright install --with-deps chromium
           python3 herramientas/prueba.py
           python3 herramientas/prueba_guardado.py
+          python3 herramientas/prueba_auditoria.py

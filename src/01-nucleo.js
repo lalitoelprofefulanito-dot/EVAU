@@ -1,6 +1,6 @@
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.12.2';
+const VERSION = '1.13.0';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -210,8 +210,10 @@ async function guardarArchivo(id, blob) { mem[id] = blob; await idbOp('archivos'
 async function leerArchivo(id) { return (await idbOp('archivos', 'readonly', s => s.get(id))) || mem[id] || null; }
 async function borrarArchivos() { for (const k in mem) delete mem[k]; await idbOp('archivos', 'readwrite', s => s.clear()); }
 
-/* ---------- Sellos de cambio y combinación de respaldos (1.3) ----------
+/* ---------- Sellos de cambio y combinación de respaldos (1.3; 1.13.0: dato por dato) ----------
    Cada alumno, registro, escuela, plan, documento, etc. guarda en «_m» CUÁNDO cambió por última vez (t) y QUIÉN lo cambió (u, n).
+   Desde la 1.13.0 también guarda en «_m.f» cuándo cambió CADA dato de la ficha (teléfono, tutor, cada área del plan…):
+   al combinar se decide dato por dato, y si en un aparato cambió el teléfono y en otro el tutor, quedan los dos (regla R2).
    No hace falta tocar cada pantalla: al guardar, EVAU compara cada dato con su «huella» anterior y sella solo lo que cambió.
    Lo que se quita del expediente deja una marca en «borrados», para que al combinar no reaparezca. */
 const COLECCIONES = ['usuarios', 'escuelas', 'grupos', 'alumnos', 'registros', 'evidencias', 'documentos', 'informes'];
@@ -232,18 +234,40 @@ function cadaDato(d, fn) {
   MAPAS.forEach(c => Object.keys(d[c] || {}).forEach(id => { const x = d[c][id]; if (!mapaVacio(c, x)) fn(c + ':' + id, c, id, x); }));
   OBJETOS.forEach(c => d[c] && fn(c, c, '', d[c]));
 }
+/* Datos de una ficha como { ruta: valor en texto }. Baja hasta tres niveles (plan → áreas → Cognoscitiva → fortalezas);
+   las listas cuentan como un solo dato. Las rutas usan un separador que nadie escribe. */
+const SEP_RUTA = '\u0001';
+function rutasDe(x, pre = '', nivel = 0, out = {}) {
+  for (const k of Object.keys(x || {})) {
+    if (k === '_m' || x[k] === undefined) continue;
+    const v = x[k], r = pre + k;
+    if (v && typeof v === 'object' && !Array.isArray(v) && nivel < 2 && Object.keys(v).length) rutasDe(v, r + SEP_RUTA, nivel + 1, out);
+    else out[r] = JSON.stringify(v);
+  }
+  return out;
+}
 let HUELLAS = {};
-function calcularHuellas() { HUELLAS = {}; cadaDato(DB, (k, c, id, x) => HUELLAS[k] = huella(x)); }
+const recordar = (k, x) => HUELLAS[k] = { h: huella(x), r: rutasDe(x), m: x._m };
+function calcularHuellas() { HUELLAS = {}; cadaDato(DB, (k, c, id, x) => recordar(k, x)); }
 const sello = () => ({ t: new Date().toISOString(), u: USUARIO ? USUARIO.id : '', n: USUARIO ? USUARIO.nombre : '' });
+/* Fecha de cada dato: el que cambió lleva la de ahora; el que no, conserva la suya (o la de la ficha, si es de antes de la 1.13) */
+function sellosPorDato(x, antes, t) {
+  const rutas = rutasDe(x), previo = (antes && antes.m) || x._m, f = {};
+  const suyo = r => (previo && previo.f && previo.f[r]) || (previo && previo.t) || SELLO_ANTIGUO;
+  for (const r in rutas) f[r] = antes && antes.r[r] === rutas[r] ? suyo(r) : t;
+  if (antes) for (const r in antes.r) if (!(r in rutas)) f[r] = t;             // dato quitado: también cuenta como cambio
+  if (previo && previo.f) for (const r in previo.f) if (!(r in f)) f[r] = previo.f[r];
+  return f;
+}
 function sellar() {
   DB.borrados = DB.borrados || [];
   const vistos = new Set();
   cadaDato(DB, (k, c, id, x) => {
     vistos.add(k);
-    const h = huella(x), antes = HUELLAS[k];
-    if (antes === undefined || antes !== h) x._m = sello();          // nuevo o cambiado
-    else if (!x._m) x._m = { t: SELLO_ANTIGUO, u: '', n: '' };       // sin cambio, de antes de la 1.3
-    HUELLAS[k] = h;
+    const antes = HUELLAS[k];
+    if (antes && antes.h === huella(x)) { if (!x._m) x._m = antes.m || { t: SELLO_ANTIGUO, u: '', n: '' }; return; }   // sin cambio
+    const s = sello(); s.f = sellosPorDato(x, antes, s.t); x._m = s;     // nuevo o cambiado
+    recordar(k, x);
   });
   for (const k in HUELLAS) if (!vistos.has(k)) {                     // se quitó: queda la marca
     const [c, id] = k.split(':');
@@ -252,12 +276,34 @@ function sellar() {
   }
 }
 const tiempo = x => (x && x._m && x._m.t) || '';
+const tiempoDato = (x, r) => (x && x._m && x._m.f && x._m.f[r]) || tiempo(x);
+/* Une dos versiones de la misma ficha dato por dato: de cada dato queda la versión más reciente.
+   Devuelve { x, deL, deE, empates } (cuántos datos distintos vinieron de cada lado). */
+function mezclarFichas(l, e) {
+  const rl = rutasDe(l), re = rutasDe(e), f = {}, x = {};
+  const rutas = new Set([...Object.keys(rl), ...Object.keys(re), ...Object.keys((l._m && l._m.f) || {}), ...Object.keys((e._m && e._m.f) || {})]);
+  let deL = 0, deE = 0, empates = 0;
+  [...rutas].sort((a, b) => a.split(SEP_RUTA).length - b.split(SEP_RUTA).length).forEach(r => {
+    const tl = tiempoDato(l, r), te = tiempoDato(e, r), gana = te > tl ? 'e' : 'l', v = gana === 'e' ? re[r] : rl[r];
+    if (rl[r] !== re[r]) { if (gana === 'e') deE++; else deL++; if (te === tl) empates++; }
+    f[r] = gana === 'e' ? te : tl;
+    if (v === undefined) return;
+    const partes = r.split(SEP_RUTA); let o = x;
+    for (let i = 0; i < partes.length - 1; i++) { if (!o[partes[i]] || typeof o[partes[i]] !== 'object' || Array.isArray(o[partes[i]])) o[partes[i]] = {}; o = o[partes[i]]; }
+    const ult = partes[partes.length - 1];
+    if (!(v === '{}' && o[ult] && typeof o[ult] === 'object')) o[ult] = JSON.parse(v);
+  });
+  const nuevo = tiempo(e) > tiempo(l) ? e._m : l._m;
+  x._m = Object.assign({}, nuevo || { t: SELLO_ANTIGUO, u: '', n: '' }, { f });
+  return { x, deL, deE, empates };
+}
 
 /* Combina dos estados sin perder nada. Regla: si el mismo dato cambió en los dos, gana el cambio más reciente.
    Devuelve { datos, resumen } y NO toca DB: así se puede mostrar el resumen antes de aplicar. */
 function combinarEstados(local, entrante) {
   const L = JSON.parse(JSON.stringify(local)), E = migrar(JSON.parse(JSON.stringify(entrante)));
-  const res = { nuevos: {}, actualizados: {}, quitados: {}, conflictos: 0, porPersona: {}, unidosCurp: 0 };
+  const res = { nuevos: {}, actualizados: {}, unidos: {}, quitados: {}, conflictos: 0, porPersona: {}, unidosCurp: 0, cambios: [], futuro: 0, futuroMax: '' };
+  revisarFuturo(E, res);
   unirPorCurp(L, E, res);
   const suma = (o, c) => o[c] = (o[c] || 0) + 1;
   /* Marcas de borrado de los dos lados (la más reciente de cada dato) */
@@ -269,9 +315,10 @@ function combinarEstados(local, entrante) {
     if (!e) return l;
     if (!l) { suma(res.nuevos, c); if (c === 'registros' || c === 'informes' || c === 'documentos') { const quien = (e._m && e._m.n) || nombreEn(E, e.usuarioId) || 'Sin nombre'; res.porPersona[quien] = res.porPersona[quien] || {}; suma(res.porPersona[quien], c); } return e; }
     if (huella(l) === huella(e)) return tiempo(e) > tiempo(l) ? e : l;
-    if (tiempo(e) > tiempo(l)) { suma(res.actualizados, c); return e; }
-    if (tiempo(e) === tiempo(l)) res.conflictos++;                   // cambiaron los dos sin sello: se conserva lo de este dispositivo
-    return l;
+    const mz = mezclarFichas(l, e);                                   // 1.13.0: dato por dato, nunca la ficha completa
+    if (mz.empates) res.conflictos++;                                 // cambiaron los dos sin sello: se conservó lo de este dispositivo
+    if (mz.deE) { suma(mz.deL ? res.unidos : res.actualizados, c); res.cambios.push({ c, id: k.split(':')[1] || '', x: mz.x, quien: (e._m && e._m.n) || 'Sin nombre', cuando: tiempo(e), ambos: !!mz.deL }); }
+    return mz.x;
   };
   for (const c of COLECCIONES) {
     const mapa = new Map((L[c] || []).map(x => [x.id, x])), orden = (L[c] || []).map(x => x.id);
@@ -295,7 +342,24 @@ function combinarEstados(local, entrante) {
   [...(L.bitacora || []), ...(E.bitacora || [])].forEach(b => { const k = b.f + '|' + b.u + '|' + b.a; if (!vistos.has(k)) { vistos.add(k); bit.push(b); } });
   L.bitacora = bit.sort((a, b) => a.f.localeCompare(b.f)).slice(-500);
   L.borrados = Object.values(marcas);
+  res.cambios.forEach(x => { x.nombre = etiquetaFicha(L, x.c, x.id, x.x); delete x.x; });
   return { datos: L, resumen: res };
+}
+/* 1.13.0 (hallazgo 5): un aparato con el reloj adelantado haría ganar siempre sus datos. Se cuentan los cambios del respaldo
+   con fecha de más de una hora en el futuro para avisar antes de combinar. */
+function revisarFuturo(E, res) {
+  const limite = new Date(Date.now() + 3600000).toISOString();
+  const ver = t => { if (t && t > limite) { res.futuro++; if (t > res.futuroMax) res.futuroMax = t; } };
+  cadaDato(E, (k, c, id, x) => { ver(tiempo(x)); });
+  (E.borrados || []).forEach(b => ver(b.t));
+}
+/* Nombre de una ficha para el resumen («Plan de intervención de Ana Ficticia») */
+function etiquetaFicha(d, c, id, x) {
+  const alumno = aid => ((d.alumnos || []).find(a => a.id === aid) || {}).nombre || 'un alumno';
+  if (c === 'alumnos' || c === 'usuarios' || c === 'escuelas') return mayus(NOMBRES_COL[c][0]) + ' ' + (x.nombre || '');
+  if (MAPAS.includes(c)) return mayus(NOMBRES_COL[c] ? NOMBRES_COL[c][0] : c) + ' de ' + alumno(id);
+  if (x.alumnoId) return mayus(NOMBRES_COL[c][0]) + ' de ' + alumno(x.alumnoId) + (x.fecha ? ' (' + fcorta(x.fecha) + ')' : '');
+  return mayus((NOMBRES_COL[c] || [c])[0]);
 }
 function nombreEn(d, uid_) { return ((d.usuarios || []).find(u => u.id === uid_) || {}).nombre; }
 const cuenta = (n, c) => n + ' ' + NOMBRES_COL[c][n === 1 ? 0 : 1];
@@ -304,9 +368,13 @@ function textoResumen(r) {
   if (Object.keys(r.nuevos).length) lin.push('Entran nuevos: ' + lista(r.nuevos) + '.');
   Object.entries(r.porPersona).forEach(([p, o]) => lin.push('De ' + p + ': ' + lista(o) + '.'));
   if (Object.keys(r.actualizados).length) lin.push('Se actualizan con el cambio más reciente: ' + lista(r.actualizados) + '.');
+  if (Object.keys(r.unidos).length) lin.push('Cambiaron en los dos aparatos y se unen dato por dato (de cada dato queda lo más reciente; no se pierde lo de ninguno): ' + lista(r.unidos) + '.');
   if (Object.keys(r.quitados).length) lin.push('Se quitan porque alguien los quitó después: ' + lista(r.quitados) + '.');
   if (r.unidosCurp) lin.push(r.unidosCurp + (r.unidosCurp === 1 ? ' alumno dado de alta en otro aparato tiene' : ' alumnos dados de alta en otro aparato tienen') + ' la misma CURP que uno de aquí: se unen en una sola carpeta.');
   if (r.conflictos) lin.push(r.conflictos + (r.conflictos === 1 ? ' dato cambió' : ' datos cambiaron') + ' en los dos lados sin fecha (datos de antes de la versión 1.3): se conservó lo de este dispositivo.');
+  if (r.futuro) lin.unshift('⚠ ' + r.futuro + (r.futuro === 1 ? ' cambio de este respaldo tiene' : ' cambios de este respaldo tienen') + ' fecha en el futuro (hasta el ' + fcorta(r.futuroMax.slice(0, 10)) + '). El reloj de ese aparato puede estar mal puesto: esos datos ganarían a correcciones más recientes de aquí. Antes de combinar, pida que corrijan la fecha y la hora de ese aparato.');
+  r.cambios.slice(0, 15).forEach(x => lin.push(x.nombre + ': ' + (x.ambos ? 'se une con lo de aquí' : 'se actualiza') + ' · cambió ' + x.quien + (x.cuando > SELLO_ANTIGUO ? ' el ' + fcorta(x.cuando.slice(0, 10)) : '') + '.'));
+  if (r.cambios.length > 15) lin.push('… y ' + (r.cambios.length - 15) + ' fichas más.');
   return lin.length ? lin : ['No hay nada nuevo: este dispositivo ya tiene todo lo del respaldo.'];
 }
 

@@ -477,7 +477,7 @@ async function combinarRespaldo(files) {
     partes.push({ o, resumen: r.resumen });
   }
   const tit = partes.length === 1 ? 'Combinar el respaldo' + (partes[0].o.de ? ' de ' + partes[0].o.de : '') : 'Combinar ' + partes.length + ' respaldos';
-  const v = abrirModal(`<h2>${esc(tit)}</h2>${partes.map(({ o, resumen }) => `<div class="caja ok"><h3>${esc(o.de ? 'De ' + o.de : 'Respaldo')} · ${esc(flarga(o.fecha) || 'sin fecha')}${o.version ? ' · EVAU ' + esc(o.version) : ''}</h3><ul class="resumen-comb">${textoResumen(resumen).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}
+  const v = abrirModal(`<h2>${esc(tit)}</h2>${partes.map(({ o, resumen }) => `<div class="caja ok"><h3>${esc(o.de ? 'De ' + o.de : 'Respaldo')} · ${esc(flarga(o.fecha) || 'sin fecha')}${o.version ? ' · EVAU ' + esc(o.version) : ''}</h3><ul class="resumen-comb">${textoResumen(resumen).map(l => `<li>${l.startsWith('⚠') ? '<strong>' + esc(l) + '</strong>' : esc(l)}</li>`).join('')}</ul></div>`).join('')}
   <p>No se borra nada de este dispositivo, salvo lo que otra persona quitó después de que usted lo guardó.</p>
   <div class="fila"><button data-ok>Sí, combinar</button><button class="sec" data-no>Cancelar</button></div>`);
   $('[data-no]', v).onclick = () => v.cerrar();
