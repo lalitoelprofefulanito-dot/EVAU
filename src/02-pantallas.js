@@ -111,19 +111,25 @@ function cargarEjemplo() {
 }
 
 /* ---------- Acceso y estructura ---------- */
-function pantallaAcceso() {
+function pantallaAcceso(motivo) {
   document.body.innerHTML = `  <div class="acceso"><h1>EVAU</h1><p><strong>Expediente Digital USAER/UDEEI</strong><br>La carpeta del alumno, en el celular.</p>
-  <form><label for="quien">¿Quién registra?</label>
+  ${motivo ? `<p class="caja aviso-sesion" role="status">${esc(motivo)}</p>` : ''}<form><label for="quien">¿Quién registra?</label>
   <select id="quien">${DB.usuarios.map(u => `<option value="${u.id}">${esc(u.nombre)} — ${esc(CAT.roles[u.rol])}</option>`).join('')}</select>
   <label for="clave">Clave</label><input id="clave" type="password" inputmode="numeric" autocomplete="off">
-  <p class="nota">Si no ha cambiado su clave, es 0000.</p>
+  <p class="nota">¿Primera vez? La maestra de apoyo le dice la clave para entrar; luego cámbiela por la suya.</p>
   <button type="submit" style="width:100%">Entrar</button></form><div class="inst-sitio"></div>${panelAccesibilidad()}</div>`;
   $('form').onsubmit = async e => {
     e.preventDefault();
-    const u = porId('usuarios', $('#quien').value);
-    if (!(await claveCorrecta(u, $('#clave').value))) { aviso(u.clave ? 'Clave incorrecta. Si la olvidó, otra persona del equipo puede volverla a 0000 en Ajustes → Profesionales.' : 'Clave incorrecta. La clave es 0000.'); return; }
-    USUARIO = u;
+    const u = porId('usuarios', $('#quien').value), espera = esperaIntentos();
+    if (espera) { aviso('Hubo varios intentos con clave equivocada en este aparato. Espere ' + espera + ' y vuelva a intentar.'); return; }
+    if (!(await claveCorrecta(u, $('#clave').value))) {
+      const n = fallaIntento(); $('#clave').value = '';
+      aviso('Clave incorrecta.' + (u.clave ? ' Si la olvidó, otra persona del equipo puede volverla a la inicial en Ajustes → Profesionales.' : '') + (n >= INTENTOS_LIBRES ? ' Por seguridad, este aparato espera ' + esperaIntentos() + ' antes del siguiente intento.' : '')); return;
+    }
+    limpiarIntentos(); USUARIO = u;
+    const r = u.reinicio; if (r) delete u.reinicio;
     guardar('Inicio de sesión'); montar();
+    if (r) avisoReinicio(r);
   };
   activarPanelAcc(); pintarInstalar(); if (prefAcc().voz) iniciarVozEVAU();
   $('#clave').focus();
@@ -133,7 +139,7 @@ function montar() {
   document.body.innerHTML = `<header class="barra"><span class="marca">EVAU</span><span class="sub">Expediente Digital USAER/UDEEI<br><strong>${esc(USUARIO.nombre)}</strong> · ${esc(CAT.roles[USUARIO.rol])}</span><button id="ordenes" class="chico" aria-label="Pedir por voz">🗣 Pedir</button><button id="salir" class="chico">Salir</button></header>
     <nav class="menu" aria-label="Secciones">${MENU.map(m => `<a href="#${m[0]}" data-m="${m[0]}">${m[1]}</a>`).join('')}</nav>
   <main id="vista"></main>${ed('<button class="fab" id="fab" aria-label="Dictar un nuevo registro">🎙 Nuevo registro</button>')}`;
-  $('#salir').onclick = () => { USUARIO = null; pantallaAcceso(); };
+  $('#salir').onclick = () => { USUARIO = null; detenerVoz(); pantallaAcceso(); };
   $('#ordenes').onclick = () => abrirOrdenes(true);
   if ($('#fab')) $('#fab').onclick = () => {
     const [r, id] = location.hash.slice(1).split('/');
@@ -578,7 +584,7 @@ function vAjustes(v) {
   <div class="caja"><h2>Cuidado de la información</h2><p>La información se guarda <strong>solo en este dispositivo y en este navegador</strong> y no se envía a ningún servidor. En el aparato no va cifrada: use <strong>bloqueo de pantalla</strong> y cambie su clave. Los respaldos salen <strong>cifrados</strong> cuando el aparato tiene la contraseña del equipo; descárguelo seguido y compártalo solo con el equipo.</p></div>
   <div class="caja"><h2>Datos del servicio de apoyo (encabezado del plan)</h2><p><strong>${esc(u.unidad)}</strong><br>CCT: ${esc(u.cct)} · Turno: ${esc(u.turno)}<br>${esc(u.domicilio)}<br>Director(a) USAER: ${esc(u.directora)}<br>Encabezado: ${esc(u.encabezado)}<br>${esc(u.zona || '')}${u.lugar ? ' · ' + esc(u.lugar) : ''}</p>
   <p><strong>Escudos y logotipos del encabezado</strong> (opcionales; van en todos los documentos, a los lados del texto, como en los formatos de la USAER; en cada documento se pueden quitar):</p><div class="fila logos-aj">${[['logoIzq', 'izquierdo'], ['logoDer', 'derecho'], ['logoExtra', 'derecho 2 (p. ej. USAER)']].map(([k, nom]) => `<div>${u[k] ? `<img src="${u[k]}" alt="Escudo ${nom}" style="height:56px;border:1px solid #000">` : `<em>Sin escudo ${nom}</em>`}<br>${ed(`<label class="sec chico boton-archivo">${u[k] ? 'Cambiar' : 'Agregar'} ${nom}<input type="file" accept="image/*" data-logo="${k}" hidden></label>${u[k] ? ` <button class="sec chico" data-qlogo="${k}">Quitar</button>` : ''}`)}</div>`).join('')}</div><p>Ciclo escolar: <strong>${esc(DB.config.ciclo)}</strong></p>${ed('<div class="fila"><button class="sec" id="usa">Editar datos del servicio</button><button class="sec" id="cfg">Cambiar ciclo escolar</button></div>')}</div>
-  <div class="caja"><h2>Profesionales</h2><table><tr><th>Nombre</th><th>Función</th><th>Escuelas que atiende</th><th>Clave</th><th></th></tr>${DB.usuarios.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(CAT.roles[x.rol])}</td><td>${esc(x.rol === 'direccion' ? 'Todas (consulta)' : escuelasDe(x))}</td><td>${x.clave ? 'Propia' + ed(` <button class="sec chico" data-reset="${x.id}">Volver a 0000</button>`) : '0000'}</td><td>${ed(`<button class="sec chico" data-u="${x.id}">Editar</button>`)}</td></tr>`).join('')}</table>${ed('<button class="sec" id="nu">＋ Agregar profesional</button>')}<div class="fila"><button class="sec" id="miclave">🔑 Cambiar mi clave</button></div><p class="nota">Cada persona entra con 0000 hasta que cambie su clave con «Cambiar mi clave». La clave protege la entrada, pero <strong>no cifra</strong> la información. Dirección consulta todo y escribe solo en la carpeta general de cada escuela. Si la directora también es maestra de apoyo, regístrela dos veces, una con cada función.</p><p class="nota">Cada maestra de apoyo suele atender una o dos escuelas, y cada escuela puede tener otro psicólogo. Marque las escuelas de cada persona: así el plan de intervención pone en «Participantes» solo al equipo de la escuela del alumno. La maestra de comunicación es una sola para toda la USAER: déjela sin escuelas marcadas y aparecerá en todas.</p></div>
+  <div class="caja"><h2>Profesionales</h2><table><tr><th>Nombre</th><th>Función</th><th>Escuelas que atiende</th><th>Clave</th><th></th></tr>${DB.usuarios.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(CAT.roles[x.rol])}</td><td>${esc(x.rol === 'direccion' ? 'Todas (consulta)' : escuelasDe(x))}</td><td>${x.clave ? 'Propia' + ed(` <button class="sec chico" data-reset="${x.id}">Volver a la inicial</button>`) : 'Inicial'}</td><td>${ed(`<button class="sec chico" data-u="${x.id}">Editar</button>`)}</td></tr>`).join('')}</table>${ed('<button class="sec" id="nu">＋ Agregar profesional</button>')}<div class="fila"><button class="sec" id="miclave">🔑 Cambiar mi clave</button></div><p class="nota">Cada persona entra con la clave inicial hasta que la cambie con «Cambiar mi clave». Para volver a la inicial la clave de otra persona se pide la suya, y esa persona lo ve al entrar. La sesión se cierra sola después de 10 minutos sin uso. La clave protege la entrada, pero <strong>no cifra</strong> la información. Dirección consulta todo y escribe solo en la carpeta general de cada escuela. Si la directora también es maestra de apoyo, regístrela dos veces, una con cada función.</p><p class="nota">Cada maestra de apoyo suele atender una o dos escuelas, y cada escuela puede tener otro psicólogo. Marque las escuelas de cada persona: así el plan de intervención pone en «Participantes» solo al equipo de la escuela del alumno. La maestra de comunicación es una sola para toda la USAER: déjela sin escuelas marcadas y aparecerá en todas.</p></div>
   <div class="caja"><h2>Respaldo y trabajo en equipo</h2><p>El respaldo es un archivo con toda la información, las evidencias y los documentos de este dispositivo.</p>
   <div class="opcion-resp"><button class="sec" id="ceq">🔒 ${contrasenaEquipo() ? 'Cambiar' : 'Poner'} la contraseña del equipo</button><p>${contrasenaEquipo() ? 'Este aparato <strong>cifra</strong> sus respaldos con la contraseña del equipo y abre sin preguntar los que vienen cifrados con ella.' : '<strong>Los respaldos de este aparato salen sin cifrar.</strong> La maestra de apoyo elige una contraseña del equipo y cada aparato la escribe aquí una vez.'}</p></div>
   <div class="opcion-resp"><button id="exp">Descargar respaldo</button><p>Para guardar una copia, o para pasarle su trabajo a otra persona del equipo. <strong>Último respaldo descargado en este aparato:</strong> ${ultimoRespaldo() ? esc(flarga(ultimoRespaldo())) : 'ninguno'}.</p></div>
@@ -596,7 +602,7 @@ function vAjustes(v) {
   const cu = [{ k: 'nombre', label: 'Nombre', req: 1 }, { k: 'rol', label: 'Función', tipo: 'select', req: 1, opciones: Object.entries(CAT.roles) }, { k: 'escuelas', label: 'Escuelas que atiende', tipo: 'checks', opciones: DB.escuelas.map(e => [e.id, e.nombre]), ayuda: 'Deje todas sin marcar si atiende todas las escuelas (por ejemplo, la maestra de comunicación, que es una sola para toda la USAER).' }];
   $('#miclave').onclick = () => cambiarMiClave();
   pintarInstalar();
-  document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const x = porId('usuarios', b.dataset.reset); confirmar('La clave de ' + x.nombre + ' volverá a ser 0000.', async () => { delete x.clave; if (USUARIO.id === x.id) USUARIO = x; await guardar('Clave de ' + x.nombre + ' vuelta a 0000'); pintar(); aviso('Listo: la clave de ' + x.nombre + ' es 0000.'); }); });
+  document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => reiniciarClave(porId('usuarios', b.dataset.reset)));
   $('#exp').onclick = exportarRespaldo;
   $('#ceq').onclick = ponerContrasenaEquipo;
   if (!puedeEditar()) return;

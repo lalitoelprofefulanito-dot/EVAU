@@ -44,7 +44,7 @@ async function huellaClave(userId, clave) {
 async function claveCorrecta(u, clave) { return u.clave ? (await huellaClave(u.id, clave)) === u.clave : clave === CLAVE; }
 function cambiarMiClave() {
   formulario('Cambiar mi clave', [
-    { k: 'actual', label: 'Clave actual' + (USUARIO.clave ? '' : ' (hoy es 0000)'), req: 1, tipo: 'password' },
+    { k: 'actual', label: 'Clave actual' + (USUARIO.clave ? '' : ' (hoy es la inicial)'), req: 1, tipo: 'password' },
     { k: 'nueva', label: 'Clave nueva (4 a 8 números)', req: 1, tipo: 'password' },
     { k: 'otra', label: 'Repita la clave nueva', req: 1, tipo: 'password' }],
   {}, async o => {
@@ -54,8 +54,50 @@ function cambiarMiClave() {
     const u = porId('usuarios', USUARIO.id); u.clave = await huellaClave(u.id, o.nueva); USUARIO = u;
     await guardar('Cambio de clave personal'); pintar();
     aviso('Clave cambiada. Para que también sirva en otro aparato, combine allá un respaldo descargado aquí.');
-  }, '<p class="nota">La clave protege la entrada a EVAU en este aparato. <strong>No cifra la información</strong>: quien tenga el aparato desbloqueado y sepa usar el navegador podría verla. Si la olvida, otra persona del equipo puede volverla a 0000 en Ajustes → Profesionales.</p>');
+  }, '<p class="nota">La clave protege la entrada a EVAU en este aparato. <strong>No cifra la información</strong>: quien tenga el aparato desbloqueado y sepa usar el navegador podría verla. Si la olvida, otra persona del equipo puede volverla a la inicial en Ajustes → Profesionales.</p>');
 }
+
+/* 1.16.0 · Clave más difícil de forzar (auditoría del 11/12/2026, hallazgo 6)
+   · Intentos: después de 5 claves equivocadas seguidas en este aparato, espera 1, 2, 4, 8 y hasta 15 minutos.
+   · Para volver a la clave inicial la de OTRA persona, se pide la clave propia; esa persona lo ve al entrar.
+   · La sesión se cierra sola después de 10 minutos sin uso (no mientras se dicta). */
+const LLAVE_INTENTOS = 'evau-intentos', INTENTOS_LIBRES = 5, MIN_INACTIVO = 10;
+function leerIntentos() { try { return JSON.parse(leerPreferencia(LLAVE_INTENTOS) || '{}') || {}; } catch (e) { return {}; } }
+function esperaIntentos() { const s = Math.ceil(((leerIntentos().hasta || 0) - Date.now()) / 1000); return s <= 0 ? '' : s >= 60 ? Math.ceil(s / 60) + (s > 60 ? ' minutos' : ' minuto') : s + ' segundos'; }
+function fallaIntento() {
+  const i = leerIntentos(); i.n = (i.n || 0) + 1;
+  if (i.n >= INTENTOS_LIBRES) i.hasta = Date.now() + Math.min(15, 2 ** (i.n - INTENTOS_LIBRES)) * 60000;
+  guardarPreferencia(LLAVE_INTENTOS, JSON.stringify(i)); return i.n;
+}
+function limpiarIntentos() { guardarPreferencia(LLAVE_INTENTOS, '{}'); }
+function reiniciarClave(x) {
+  const hacer = async () => {
+    delete x.clave; if (x.id !== USUARIO.id) x.reinicio = { por: USUARIO.nombre, f: hoy() }; else USUARIO = x;
+    await guardar('Clave de ' + x.nombre + ' vuelta a la inicial'); pintar(); aviso('Listo: ' + x.nombre + ' entra con la clave inicial hasta que la cambie.');
+  };
+  if (x.id === USUARIO.id) return confirmar('Su clave volverá a ser la inicial.', hacer);
+  formulario('Clave de ' + x.nombre, [{ k: 'mia', label: 'Para confirmar, escriba SU clave', req: 1, tipo: 'password' }], {}, async o => {
+    const espera = esperaIntentos(); if (espera) { aviso('Hubo varios intentos con clave equivocada. Espere ' + espera + '.'); return; }
+    if (!(await claveCorrecta(USUARIO, o.mia))) { fallaIntento(); aviso('Su clave no es correcta. No se cambió nada.'); return; }
+    limpiarIntentos(); hacer();
+  }, `<p>La clave de <strong>${esc(x.nombre)}</strong> volverá a ser la inicial. Al entrar, verá que usted la reinició y se le pedirá cambiarla.</p>`);
+}
+function avisoReinicio(r) {
+  const v = abrirModal(`<h2>Su clave fue reiniciada</h2><p class="aviso-reinicio">Su clave fue reiniciada por <strong>${esc(r.por || 'otra persona')}</strong>${r.f ? ' el ' + esc(flarga(r.f)) : ''}. Ahora entra con la clave inicial. Cámbiela por una suya, y si usted no lo pidió, avise a su equipo.</p><div class="fila"><button data-ok>Cambiar mi clave</button><button class="sec" data-no>Después</button></div>`);
+  $('[data-ok]', v).onclick = () => { v.cerrar(); cambiarMiClave(); };
+  $('[data-no]', v).onclick = () => v.cerrar();
+}
+let ultimoUso = Date.now();
+['pointerdown', 'keydown', 'input', 'click', 'touchstart', 'wheel'].forEach(t => document.addEventListener(t, () => { ultimoUso = Date.now(); }, { capture: true, passive: true }));
+function revisarInactividad() {
+  if (!USUARIO) return false;
+  if (DICTADOR || document.querySelector('#va-mic[aria-pressed="true"]')) { ultimoUso = Date.now(); return false; }   // dictando o con control por voz encendido
+  if (Date.now() - ultimoUso < MIN_INACTIVO * 60000) return false;
+  const quien = USUARIO.nombre; USUARIO = null; detenerVoz();
+  pantallaAcceso('Se cerró la sesión de ' + quien + ' después de ' + MIN_INACTIVO + ' minutos sin uso. Para seguir, escriba su clave.');
+  return true;
+}
+setInterval(revisarInactividad, 30000);
 
 /* ---------- Aviso de respaldo ---------- */
 const LLAVE_RESP = 'evau-ultimo-respaldo';

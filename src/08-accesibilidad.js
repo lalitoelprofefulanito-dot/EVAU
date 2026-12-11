@@ -92,7 +92,7 @@ function iniciarVozEVAU() {
     idioma: 'es-MX', color: '#0f2f5c', colorActivo: '#b3261e', posicion: p.pos, tamano: p.tam,
     tiempoDictado: 9000, mascara: mascaraEVAU,
     sinConfirmar: '.velo [data-ok]',   // el botón rojo de «Confirmar» de EVAU ya es la confirmación
-    patronPeligroso: /\b(eliminar|elimina|borrar|borra|quitar|quita|suprimir|vaciar|reemplazar todo|restablecer|volver a 0000|descartar)\b/,
+    patronPeligroso: /\b(eliminar|elimina|borrar|borra|quitar|quita|suprimir|vaciar|reemplazar todo|restablecer|volver a 0000|volver a la inicial|descartar)\b/,
     inicio: location.pathname.replace(/[^/]*$/, '') + '#inicio',
     alCambiar: on => { const q = prefAcc(); q.voz = on; guardarAcc(q); pintarBotonAcc(on); },
     alNoEntender: t => pedirAEVAU(t),
