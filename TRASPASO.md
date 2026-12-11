@@ -1,7 +1,7 @@
 # TRASPASO · en qué se quedó el trabajo (máximo 40 líneas)
 > Lo actualiza la IA al terminar cada sesión. La siguiente IA lo lee junto con AGENTS.md antes de empezar.
 
-- 10/12/2026 · Claude (Puerta aprobada por Eduardo): 1.12.2. Nuevas guardarPreferencia/leerPreferencia en src/01-nucleo.js (si el navegador no deja guardar, recuerdan en la sesión y avisan una vez); las usan 05 (fecha del último respaldo: ya no hay aviso falso de 7 días), 08 (accesibilidad) y 09 (instalar). Eliminados sus try/catch vacíos. Guardián: prueba_guardado.py ya está protegida en «Disfraz»; auditar.py revisa la persistencia en toda la app, no archivo por archivo. README al día. Borradas 5 ramas ya integradas.
+- 10/12/2026 · Claude (Puerta aprobada por Eduardo): 1.12.2. Nuevas guardarPreferencia/leerPreferencia en src/01-nucleo.js (si el navegador no deja guardar, recuerdan en la sesión y avisan una vez); las usan 05 (fecha del último respaldo: ya no hay aviso falso de 7 días), 08 (accesibilidad) y 09 (instalar). Eliminados sus try/catch vacíos. Guardián: prueba_guardado.py ya está protegida en «Disfraz»; auditar.py revisa la persistencia en toda la app, no archivo por archivo. README al día. Las 5 ramas ya integradas siguen en GitHub: el permiso de esta sesión no dejó borrarlas; Eduardo las borra desde la página de ramas.
 - Pruebas: prueba.py 114/114 · accesibilidad 21/21 · guardado 13/13 · instalar 9/9 · ESLint 0 errores · casos «¿qué pasa si…?» 11/11 (fuera del repositorio).
 - Pendiente: las alertas «altas» que quedan son de src/00-voz-accesible.js (motor común): se corrigen en Organizatones con sincronizar.py, no aquí. No se sabe si auditar.py es copia del de otras apps.
 
