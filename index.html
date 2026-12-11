@@ -1583,7 +1583,7 @@ nav.menu{top:var(--va-arriba,0px)}
 
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2082,7 +2082,10 @@ const MSG_VOZ = {
   'service-not-allowed': 'El navegador no permite el dictado en esta página. Use el micrófono del teclado.',
   'audio-capture': 'No se encontró un micrófono. Revise que esté conectado o use el micrófono del teclado.',
   'language-not-supported': 'El navegador no reconoce español en este equipo. Use el micrófono del teclado.',
-  network: 'El dictado necesita internet y no hay conexión. Escriba o use el micrófono del teclado.',
+  network: 'El dictado se detuvo por un problema de conexión. Escriba o use el micrófono del teclado.',
+  soloEnLinea: 'Para cuidar los datos de los niños, EVAU solo dicta si el navegador reconoce la voz dentro del aparato, sin mandar el audio a internet, y este no puede. Toque el cuadro y use el micrófono del teclado, o abra EVAU en Chrome actualizado en una computadora.',
+  descargable: 'Para dictar sin mandar el audio a internet, este navegador necesita bajar el español una sola vez. Vaya a Ajustes → «Dictado dentro del aparato» y toque «Bajar el español».',
+  revisando: 'Estoy revisando si este aparato puede dictar sin internet. Toque el micrófono otra vez en un momento.',
   falla: 'El dictado se detuvo varias veces seguidas. Intente de nuevo o use el micrófono del teclado.',
   silencio: 'El micrófono se apagó porque no se escuchó nada durante un minuto. Tóquelo otra vez para seguir.'
 };
@@ -2092,8 +2095,47 @@ function lugarParaDictar() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return { motivo: 'sinVoz' };
   if (location.protocol === 'file:' || window.isSecureContext === false) return { motivo: 'inseguro' };
+  if (VOZ_LOCAL.estado !== 'available') return { motivo: { 'sin-revisar': 'revisando', downloadable: 'descargable', downloading: 'descargable' }[VOZ_LOCAL.estado] || 'soloEnLinea' };
   return { SR };
 }
+/* 1.15.0 · Dictado y control por voz solo dentro del aparato (auditoría del 11/12/2026, hallazgo 3; regla R6).
+   Antes el navegador mandaba el audio a su servicio en internet (en Chrome, a Google). Ahora EVAU pregunta al
+   navegador si reconoce español dentro del aparato (SpeechRecognition.available con processLocally) y solo así
+   enciende el micrófono. Si no puede, el micrófono de EVAU queda apagado y se dice por qué.
+   Candado: todo reconocedor, también los del motor Voz Accesible, pasa por start(); si no es local, no arranca
+   y avisa con el error «service-not-allowed», que el motor y el dictador ya saben apagar. */
+const IDIOMAS_LOCALES = ['es-MX', 'es-US', 'es-ES'];
+const VOZ_LOCAL = { estado: 'sin-revisar', lang: '' };   // available · downloadable · downloading · unavailable · sin-api
+const claseVoz = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+async function revisarVozLocal() {
+  const SR = claseVoz();
+  // sin «available» o sin «processLocally» no hay forma de pedir que el audio se quede en el aparato
+  if (!SR || typeof SR.available !== 'function' || !('processLocally' in SR.prototype)) { Object.assign(VOZ_LOCAL, { estado: 'sin-api', lang: '' }); return VOZ_LOCAL; }
+  let estado = 'unavailable', lang = '';
+  for (const l of IDIOMAS_LOCALES) {
+    let r; try { r = await SR.available({ langs: [l], processLocally: true }); } catch (e) { r = 'unavailable'; }
+    if (r === 'available') { estado = r; lang = l; break; }
+    if (estado === 'unavailable' && (r === 'downloadable' || r === 'downloading')) { estado = r; lang = l; }
+  }
+  Object.assign(VOZ_LOCAL, { estado, lang }); return VOZ_LOCAL;
+}
+async function bajarVozLocal() {
+  const SR = claseVoz();
+  if (!SR || typeof SR.install !== 'function' || !VOZ_LOCAL.lang) return revisarVozLocal();
+  try { await SR.install({ langs: [VOZ_LOCAL.lang], processLocally: true }); } catch (e) { aviso('No se pudo bajar el español: ' + (e && e.message || 'error del navegador') + '.'); }
+  return revisarVozLocal();
+}
+const VOZ_LOCAL_LISTA = revisarVozLocal();
+[window.SpeechRecognition, window.webkitSpeechRecognition].filter((C, i, a) => C && C.prototype && a.indexOf(C) === i).forEach(C => {
+  const arrancarBase = C.prototype.start;
+  C.prototype.start = function () {
+    if (VOZ_LOCAL.estado !== 'available') {
+      setTimeout(() => { if (this.onerror) this.onerror({ error: 'service-not-allowed' }); if (this.onend) this.onend(); }, 0); return;
+    }
+    this.processLocally = true; this.lang = VOZ_LOCAL.lang;
+    return arrancarBase.apply(this, arguments);
+  };
+});
 
 /* Patrón 1 · el dictador. op = { caja, cajas, separador, tomarBase, escribir, alEstado, alEncender, alApagar }
    · caja: dónde se escribe; cajas: todas las que, si se corrigen a mano, hacen que lo siguiente se agregue después.
@@ -2199,7 +2241,7 @@ function dictarRegistro(act, obs, boton, estado, cambiar) {
 
 /* Patrón 5 · guía plegable con un ejemplo comprobado: el ejemplo pasa por el mismo lector que usa la pantalla */
 const EJEMPLO_REGISTRO = ['Se trabajó lectura de cuento', 'respondió dos preguntas sin ayuda punto en la tercera pidió apoyo'];
-const AVISO_AUDIO = 'El micrófono necesita internet: el navegador manda el audio a su servicio de reconocimiento (en Chrome, a Google) para convertirlo en texto. EVAU no guarda grabaciones: solo el texto que usted revisa.';
+const AVISO_AUDIO = 'El micrófono de EVAU reconoce la voz dentro del aparato: el audio no sale a internet y EVAU no guarda grabaciones, solo el texto que usted revisa. Si el navegador no puede hacerlo dentro del aparato, el micrófono de EVAU no se enciende. El micrófono del teclado del celular depende del teclado: puede mandar el audio a internet.';
 function guiaRegistro() {
   const r = repartirDictado(EJEMPLO_REGISTRO, { act: '', obs: '', modo: 'act' });
   return `<details class="guia"><summary>Cómo dictar aquí</summary><ol><li>Toque <strong>🎙 Dictar</strong> y hable con calma.</li><li>Diga primero <strong>la actividad</strong> y haga una pausa.</li><li>Luego diga <strong>lo que observó</strong>. Puede hacer pausas para pensar: el micrófono sigue encendido hasta que toque <strong>⏹ Detener</strong>.</li><li>Diga «punto» para separar ideas. Si corrige una palabra a mano, lo siguiente se agrega después.</li></ol>
@@ -2826,10 +2868,12 @@ function vAjustes(v) {
   <li>La maestra de apoyo lo abre con «Combinar» y después comparte su propio respaldo, para que todos queden iguales.</li></ol>
   <p class="nota">No den de alta al mismo alumno en dos dispositivos distintos: saldría dos veces. No pasen los respaldos por WhatsApp: usen cable, memoria USB o un Drive compartido solo con el equipo.</p></details>
   <div class="fila"><button class="sec" id="demo">Cargar datos de ejemplo</button><button class="peligro" id="borrar">Borrar todo</button></div>`)}</div>
+  ${cajaVozLocal()}
   <div class="caja"><h2>Bitácora de acciones</h2><div class="tabla-scroll"><table><tr><th>Fecha y hora</th><th>Persona</th><th>Acción</th></tr>${DB.bitacora.slice(-40).reverse().map(b => `<tr><td>${esc(b.f)}</td><td>${esc(b.u)}</td><td>${esc(b.a)}</td></tr>`).join('')}</table></div></div>
   <p class="nota">EVAU versión ${VERSION}</p>`;
   const cu = [{ k: 'nombre', label: 'Nombre', req: 1 }, { k: 'rol', label: 'Función', tipo: 'select', req: 1, opciones: Object.entries(CAT.roles) }, { k: 'escuelas', label: 'Escuelas que atiende', tipo: 'checks', opciones: DB.escuelas.map(e => [e.id, e.nombre]), ayuda: 'Deje todas sin marcar si atiende todas las escuelas (por ejemplo, la maestra de comunicación, que es una sola para toda la USAER).' }];
   $('#miclave').onclick = () => cambiarMiClave();
+  activarVozLocal();
   pintarInstalar();
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const x = porId('usuarios', b.dataset.reset); confirmar('La clave de ' + x.nombre + ' volverá a ser 0000.', async () => { delete x.clave; if (USUARIO.id === x.id) USUARIO = x; await guardar('Clave de ' + x.nombre + ' vuelta a 0000'); pintar(); aviso('Listo: la clave de ' + x.nombre + ' es 0000.'); }); });
   $('#exp').onclick = exportarRespaldo;
@@ -3777,12 +3821,16 @@ function panelAccesibilidad() {
   <li><strong>«soy Ana»</strong> elige quién registra; <strong>«clave cero cero cero cero»</strong> escribe la clave y entra. En pantalla se ven puntos, no los números.</li>
   <li>Dentro: <strong>«abre escuelas»</strong>, <strong>«toca nuevo alumno»</strong>, <strong>«escribe en observación»</strong> (diga «coma», «punto» y al final «terminar dictado»), <strong>«elige Matutino en turno»</strong>, <strong>«baja la pantalla»</strong>, <strong>«lee la pantalla»</strong>, <strong>«regresa»</strong> y todo lo de 🗣 Pedir: <strong>«nuevo registro de Juan»</strong>, <strong>«imprime el plan de Ana»</strong>.</li>
   <li>Lo que borra o reemplaza pide «sí, confirmar». Diga <strong>«ayuda»</strong> para ver más ejemplos y <strong>«apaga el micrófono»</strong> para terminar.</li>
-  <li><strong>Cuide la clave:</strong> al decirla en voz alta la escucha quien esté cerca, y el navegador manda el audio a su servicio de reconocimiento (en Chrome, a Google). Dígala solo donde nadie escuche y cámbiela si cree que alguien la oyó (Ajustes → «Cambiar mi clave»).</li>
+  <li><strong>Cuide la clave:</strong> al decirla en voz alta la escucha quien esté cerca. Dígala solo donde nadie escuche y cámbiela si cree que alguien la oyó (Ajustes → «Cambiar mi clave»).</li>
   <li>${esc(AVISO_AUDIO)}</li></ul></details></section>`;
 }
 function activarPanelAcc() {
   const b = $('#acc-voz'); if (!b) return;
-  b.onclick = () => { iniciarVozEVAU(); VozAccesible.alternar(); };
+  b.onclick = async () => {   // 1.15.0: solo se enciende si el navegador reconoce la voz dentro del aparato
+    await VOZ_LOCAL_LISTA;
+    if (!prefAcc().voz) { const l = lugarParaDictar(); if (!l.SR) { aviso(MSG_VOZ[l.motivo]); return; } }
+    iniciarVozEVAU(); VozAccesible.alternar();
+  };
   $('#acc-ordenes').onclick = () => { iniciarVozEVAU(); VozAccesible.ayuda(); };
   $('#acc-pos').onchange = e => { const p = prefAcc(); p.pos = e.target.value; guardarAcc(p); VozAccesible.configurar({ posicion: p.pos }); };
   $('#acc-tam').onchange = e => { const p = prefAcc(); p.tam = e.target.checked ? 'grande' : 'normal'; guardarAcc(p); VozAccesible.configurar({ tamano: p.tam }); };
@@ -3840,7 +3888,12 @@ function iniciarVozEVAU() {
     alCambiar: on => { const q = prefAcc(); q.voz = on; guardarAcc(q); pintarBotonAcc(on); },
     alNoEntender: t => pedirAEVAU(t),
     nombreApp: 'EVAU',
-    notaAyuda: 'Cuide la clave: quien esté cerca la oye y el navegador manda el audio a su servicio de reconocimiento.',
+    notaAyuda: 'Cuide la clave: quien esté cerca la oye. El micrófono reconoce la voz dentro de este aparato.',
+    textos: {   // 1.15.0: el audio ya no sale a internet
+      internet: 'El micrófono reconoce tu voz dentro de este aparato: el audio no sale a internet.',
+      sinNavegador: 'El micrófono necesita Chrome o Edge actualizados, que reconozcan la voz dentro del aparato.',
+      sinPermiso: 'No se encendió el micrófono. EVAU solo escucha si el navegador reconoce la voz dentro del aparato (vea Ajustes → «Dictado dentro del aparato») y si usted dio permiso al micrófono.'
+    },
     ayudaBase: {
       'Tocar cualquier botón por su nombre': ['abre escuelas', 'toca nuevo alumno', 'abre ajustes'],
       'Escribir': ['escribe en observación', 'elige Matutino en turno', 'borra el campo buscar'],
@@ -3866,7 +3919,22 @@ function iniciarVozEVAU() {
       { nombre: 'Pedir', patron: s => !!USUARIO && VERBOS_EVAU.test(s), hacer: (m, s, t) => pedirAEVAU(t) ? true : false }
     ]
   });
-  if (p.voz) VozAccesible.encender();
+  if (p.voz) VOZ_LOCAL_LISTA.then(() => { const l = lugarParaDictar(); if (l.SR) VozAccesible.encender(); else aviso(MSG_VOZ[l.motivo]); });
+}
+/* Ajustes → «Dictado dentro del aparato»: dice si este navegador puede y, si hace falta, baja el español */
+const TEXTO_VOZ_LOCAL = {
+  'sin-revisar': 'Revisando si este navegador reconoce la voz dentro del aparato…',
+  available: 'Listo: este navegador reconoce la voz dentro del aparato. El 🎙 Dictar y el control por voz funcionan sin mandar el audio a internet.',
+  downloadable: 'Este navegador puede reconocer la voz dentro del aparato, pero antes necesita bajar el español una sola vez (requiere internet en ese momento).',
+  downloading: 'Este navegador está bajando el español para dictar sin internet. Vuelva a esta pantalla en unos minutos.',
+  unavailable: 'Este navegador no reconoce español dentro del aparato. Para cuidar los datos de los niños, el micrófono de EVAU queda apagado; use el micrófono del teclado o Chrome actualizado en una computadora.',
+  'sin-api': 'Este navegador no puede reconocer la voz dentro del aparato. Para cuidar los datos de los niños, el micrófono de EVAU queda apagado; use el micrófono del teclado o Chrome actualizado en una computadora.'
+};
+function cajaVozLocal() { return `<div class="caja" id="voz-local"><h2>Dictado dentro del aparato</h2><p id="voz-local-t">${esc(TEXTO_VOZ_LOCAL[VOZ_LOCAL.estado] || TEXTO_VOZ_LOCAL.unavailable)}</p>${VOZ_LOCAL.estado === 'downloadable' ? '<button class="sec" id="voz-bajar">Bajar el español</button>' : ''}<p class="nota">${esc(AVISO_AUDIO)}</p></div>`; }
+function activarVozLocal() {
+  const repintar = () => { const c = $('#voz-local'); if (c) { c.outerHTML = cajaVozLocal(); activarVozLocal(); } };
+  if (VOZ_LOCAL.estado === 'sin-revisar') VOZ_LOCAL_LISTA.then(repintar);
+  const b = $('#voz-bajar'); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Bajando…'; await bajarVozLocal(); repintar(); };
 }
 
 /* Un solo micrófono a la vez: cuando un 🎙 Dictar de EVAU escucha, el control por voz espera.

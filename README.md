@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.14.0)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.15.0)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -6,9 +6,10 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 ## Cómo usarla
 - **Probar en la computadora:** abrir `index.html` con Chrome o Edge.
 - **Publicar en GitHub Pages:** subir a un repositorio `index.html`, `manifest.webmanifest`, `sw.js` y la carpeta `icons/`; activar Pages. Con la dirección https funciona el dictado por voz del navegador, se puede instalar en el celular y abre sin internet.
-- **Dictado por voz:** botón «🎙 Dictar» (Chrome o Edge, con internet y permiso de micrófono). Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. En cualquier celular también sirve el micrófono del teclado.
+- **Dictado por voz:** botón «🎙 Dictar», solo cuando el navegador reconoce la voz dentro del aparato (Chrome actualizado; a veces hay que bajar el español una vez en Ajustes → «Dictado dentro del aparato»). El audio no sale a internet. Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. Donde no se puede, el micrófono de EVAU queda apagado y se puede usar el micrófono del teclado.
 
 ## Qué incluye
+- **Dictado solo dentro del aparato (1.15.0, auditoría del 11/12/2026, regla R6):** el 🎙 Dictar y el control por voz solo encienden el micrófono si el navegador reconoce español dentro del aparato (`SpeechRecognition.available` con `processLocally`). Antes el audio iba al servicio del navegador (en Chrome, a Google). Si no se puede, el micrófono de EVAU queda apagado y EVAU dice por qué; si el navegador puede pero le falta el español, Ajustes ofrece «Bajar el español». Un candado en `start()` cubre también los reconocedores del motor Voz Accesible, sin tocar su archivo.
 - **Respaldos cifrados con la contraseña del equipo (1.14.0, auditoría del 11/12/2026):** la maestra de apoyo elige una contraseña del equipo (8 o más letras o números) en Ajustes → Respaldo y la dice de palabra. Cada aparato la escribe una vez y la recuerda; desde ahí sus respaldos salen cifrados (PBKDF2-SHA256 y AES-GCM del navegador) y los respaldos cifrados del equipo se abren sin preguntar. La contraseña nunca viaja en el respaldo. Sin contraseña, el respaldo sale como antes y EVAU lo avisa. Los respaldos de antes, sin cifrar, se siguen abriendo. Todos los aparatos necesitan la 1.14.0 para abrir un respaldo cifrado.
 - **Combinar dato por dato (1.13.0, auditoría del 11/12/2026):** cada ficha guarda cuándo cambió cada uno de sus datos (`_m.f`). Si en un aparato se cambió el teléfono de un alumno y en otro el tutor, al combinar quedan los dos (antes ganaba la ficha completa y se perdía uno). El resumen dice qué fichas se unieron, quién las cambió y cuándo, y avisa si un respaldo trae fechas en el futuro (reloj mal puesto). Los respaldos anteriores se siguen combinando como antes.
 - **Preferencias seguras (1.12.2):** el lugar del micrófono, la fecha del último respaldo y el «No, gracias» de instalar se guardan con una sola función. Si el navegador no deja guardarlas, EVAU las recuerda mientras siga abierta y avisa una vez; ya no aparece el aviso de «7 días sin respaldo» justo después de descargar uno.
