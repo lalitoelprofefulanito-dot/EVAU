@@ -27,7 +27,7 @@ function instalarEVAU() {
 function pintarInstalar() {
   const si = puedeInstalar();
   document.querySelectorAll('.inst-sitio').forEach(d => {
-    let no = false; try { no = !!localStorage.getItem(LLAVE_INST_NO); } catch (e) { }
+    const no = !!leerPreferencia(LLAVE_INST_NO);
     d.innerHTML = si && !no ? `<div class="caja inst-oferta"><p>📲 <strong>Instale EVAU en este aparato:</strong> se abre desde la pantalla de inicio, como cualquier aplicación, y funciona sin internet.</p><div class="fila"><button type="button" data-inst>Instalar</button><button type="button" class="sec" data-inst-no>Ahora no</button></div></div>` : '';
   });
   document.querySelectorAll('.inst-ajustes').forEach(d => {
@@ -35,7 +35,7 @@ function pintarInstalar() {
       : si ? `<div class="caja"><h2>Instalar EVAU en este aparato</h2><p>Queda en la pantalla de inicio, como cualquier aplicación, y abre sin internet. Los datos siguen guardados solo en este aparato.</p><button type="button" data-inst>📲 Instalar EVAU</button></div>` : '';
   });
   document.querySelectorAll('[data-inst]').forEach(b => b.onclick = instalarEVAU);
-  document.querySelectorAll('[data-inst-no]').forEach(b => b.onclick = () => { try { localStorage.setItem(LLAVE_INST_NO, '1'); } catch (e) { } pintarInstalar(); aviso('Listo. Puede instalarla cuando quiera en Ajustes → «Instalar EVAU en este aparato».'); });
+  document.querySelectorAll('[data-inst-no]').forEach(b => b.onclick = () => { guardarPreferencia(LLAVE_INST_NO, '1'); pintarInstalar(); aviso('Listo. Puede instalarla cuando quiera en Ajustes → «Instalar EVAU en este aparato».'); });
 }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); AVISO_INSTALAR = e; pintarInstalar(); });
 addEventListener('appinstalled', () => { AVISO_INSTALAR = null; pintarInstalar(); aviso('EVAU quedó instalada en este aparato.'); });

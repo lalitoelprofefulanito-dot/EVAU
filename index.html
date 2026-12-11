@@ -1583,7 +1583,7 @@ nav.menu{top:var(--va-arriba,0px)}
 
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.12.1';
+const VERSION = '1.12.2';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1731,6 +1731,21 @@ function abrirIDB() {
       r.onerror = () => res(false);
     } catch (e) { res(false); }
   });
+}
+/* Preferencias de este aparato (micrófono, último respaldo, oferta de instalar): no viajan en el respaldo.
+   Si el navegador no deja guardarlas, se recuerdan mientras EVAU siga abierta y se avisa una sola vez. */
+const PREF_MEM = {};
+let avisoPrefDado = false;
+function guardarPreferencia(llave, valor) {
+  PREF_MEM[llave] = valor;
+  try { localStorage.setItem(llave, valor); return true; } catch (e) {
+    if (!avisoPrefDado) { avisoPrefDado = true; aviso('Este aparato no deja guardar preferencias: al volver a abrir EVAU tendrá que elegirlas de nuevo.'); }
+    return false;
+  }
+}
+function leerPreferencia(llave) {
+  try { const v = localStorage.getItem(llave); if (v !== null) return v; } catch (e) { /* sin acceso: se usa lo recordado en esta sesión */ }
+  return PREF_MEM[llave] ?? null;
 }
 /* Si este aparato no puede guardar, EVAU lo dice siempre con un aviso fijo: nunca sigue como si nada.
    El aviso desaparece solo cuando una escritura vuelve a funcionar. */
@@ -3239,8 +3254,8 @@ function cambiarMiClave() {
 
 /* ---------- Aviso de respaldo ---------- */
 const LLAVE_RESP = 'evau-ultimo-respaldo';
-function ultimoRespaldo() { try { return localStorage.getItem(LLAVE_RESP) || ''; } catch (e) { return ''; } }
-function marcarRespaldo() { try { localStorage.setItem(LLAVE_RESP, hoy()); } catch (e) { } }
+function ultimoRespaldo() { return leerPreferencia(LLAVE_RESP) || ''; }
+function marcarRespaldo() { return guardarPreferencia(LLAVE_RESP, hoy()); }
 function diasSinRespaldo() { const u = ultimoRespaldo(); return u ? Math.floor((new Date(hoy() + 'T12:00:00') - new Date(u + 'T12:00:00')) / 864e5) : null; }
 function avisoRespaldo() {
   if (!DB.alumnos.length) return '';
@@ -3617,8 +3632,8 @@ function tEvaluacion(t, a) {
      con el control por voz encendido, ese dictado también se detiene diciendo «terminar dictado». */
 const LLAVE_ACC = 'evau-accesibilidad';
 const ACC_DEF = { voz: false, pos: 'abajo-izquierda', tam: 'normal' };
-function prefAcc() { try { return Object.assign({}, ACC_DEF, JSON.parse(localStorage.getItem(LLAVE_ACC) || '{}')); } catch (e) { return Object.assign({}, ACC_DEF); } }
-function guardarAcc(p) { try { localStorage.setItem(LLAVE_ACC, JSON.stringify(p)); } catch (e) { } }
+function prefAcc() { try { return Object.assign({}, ACC_DEF, JSON.parse(leerPreferencia(LLAVE_ACC) || '{}')); } catch (e) { return Object.assign({}, ACC_DEF); } }
+function guardarAcc(p) { return guardarPreferencia(LLAVE_ACC, JSON.stringify(p)); }
 const POSICIONES = [['abajo-izquierda', 'Abajo a la izquierda'], ['abajo-derecha', 'Abajo a la derecha'], ['arriba-izquierda', 'Arriba a la izquierda'], ['arriba-derecha', 'Arriba a la derecha']];
 const CIFRAS = { cero: '0', uno: '1', una: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9' };
 /* «cero cero 1 2», «00 12», «mil doscientos treinta y cuatro» no: la clave se dice cifra por cifra */
@@ -3786,7 +3801,7 @@ function instalarEVAU() {
 function pintarInstalar() {
   const si = puedeInstalar();
   document.querySelectorAll('.inst-sitio').forEach(d => {
-    let no = false; try { no = !!localStorage.getItem(LLAVE_INST_NO); } catch (e) { }
+    const no = !!leerPreferencia(LLAVE_INST_NO);
     d.innerHTML = si && !no ? `<div class="caja inst-oferta"><p>📲 <strong>Instale EVAU en este aparato:</strong> se abre desde la pantalla de inicio, como cualquier aplicación, y funciona sin internet.</p><div class="fila"><button type="button" data-inst>Instalar</button><button type="button" class="sec" data-inst-no>Ahora no</button></div></div>` : '';
   });
   document.querySelectorAll('.inst-ajustes').forEach(d => {
@@ -3794,7 +3809,7 @@ function pintarInstalar() {
       : si ? `<div class="caja"><h2>Instalar EVAU en este aparato</h2><p>Queda en la pantalla de inicio, como cualquier aplicación, y abre sin internet. Los datos siguen guardados solo en este aparato.</p><button type="button" data-inst>📲 Instalar EVAU</button></div>` : '';
   });
   document.querySelectorAll('[data-inst]').forEach(b => b.onclick = instalarEVAU);
-  document.querySelectorAll('[data-inst-no]').forEach(b => b.onclick = () => { try { localStorage.setItem(LLAVE_INST_NO, '1'); } catch (e) { } pintarInstalar(); aviso('Listo. Puede instalarla cuando quiera en Ajustes → «Instalar EVAU en este aparato».'); });
+  document.querySelectorAll('[data-inst-no]').forEach(b => b.onclick = () => { guardarPreferencia(LLAVE_INST_NO, '1'); pintarInstalar(); aviso('Listo. Puede instalarla cuando quiera en Ajustes → «Instalar EVAU en este aparato».'); });
 }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); AVISO_INSTALAR = e; pintarInstalar(); });
 addEventListener('appinstalled', () => { AVISO_INSTALAR = null; pintarInstalar(); aviso('EVAU quedó instalada en este aparato.'); });

@@ -1,6 +1,6 @@
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.12.1';
+const VERSION = '1.12.2';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -148,6 +148,21 @@ function abrirIDB() {
       r.onerror = () => res(false);
     } catch (e) { res(false); }
   });
+}
+/* Preferencias de este aparato (micrófono, último respaldo, oferta de instalar): no viajan en el respaldo.
+   Si el navegador no deja guardarlas, se recuerdan mientras EVAU siga abierta y se avisa una sola vez. */
+const PREF_MEM = {};
+let avisoPrefDado = false;
+function guardarPreferencia(llave, valor) {
+  PREF_MEM[llave] = valor;
+  try { localStorage.setItem(llave, valor); return true; } catch (e) {
+    if (!avisoPrefDado) { avisoPrefDado = true; aviso('Este aparato no deja guardar preferencias: al volver a abrir EVAU tendrá que elegirlas de nuevo.'); }
+    return false;
+  }
+}
+function leerPreferencia(llave) {
+  try { const v = localStorage.getItem(llave); if (v !== null) return v; } catch (e) { /* sin acceso: se usa lo recordado en esta sesión */ }
+  return PREF_MEM[llave] ?? null;
 }
 /* Si este aparato no puede guardar, EVAU lo dice siempre con un aviso fijo: nunca sigue como si nada.
    El aviso desaparece solo cuando una escritura vuelve a funcionar. */

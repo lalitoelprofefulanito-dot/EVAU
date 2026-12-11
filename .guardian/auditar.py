@@ -41,7 +41,7 @@ def lineas_de(texto, patron):
     return encontrados
 
 
-def auditar(ruta):
+def auditar(ruta, persiste_app=False):
     texto = Path(ruta).read_text(encoding="utf-8", errors="replace")
     lineas = texto.splitlines()
     largos = [len(l) for l in lineas]
@@ -53,9 +53,10 @@ def auditar(ruta):
         if ns:
             r["hallazgos"][clave] = {"D": d, "descripcion": desc, "gravedad": grav,
                                      "total": len(ns), "lineas": ns[:8]}
-    # Persistencia: guarda en el navegador pero no pide almacenamiento persistente
+    # Persistencia: guarda en el navegador pero ningún archivo de la app pide almacenamiento persistente
+    # (basta con pedirlo una vez, en el archivo que abre la base de datos)
     guarda = "almacen_local" in r["hallazgos"]
-    persiste = "navigator.storage.persist" in texto
+    persiste = persiste_app or "navigator.storage.persist" in texto
     r["pide_persistencia"] = persiste
     if guarda and not persiste:
         r["hallazgos"]["sin_persistencia"] = {
@@ -69,7 +70,8 @@ def main(argv):
     salida_json = None
     if "--json" in argv:
         i = argv.index("--json"); salida_json = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
-    resultados = [auditar(a) for a in argv]
+    persiste_app = any("navigator.storage.persist" in Path(a).read_text(encoding="utf-8", errors="replace") for a in argv)
+    resultados = [auditar(a, persiste_app) for a in argv]
     for r in resultados:
         print(f"\n=== {r['archivo']}  ({r['lineas']} líneas, {r['bytes']//1024} KB; "
               f"línea más larga {r['linea_mas_larga']} car.; {r['lineas_mayores_200']} líneas >200)")
