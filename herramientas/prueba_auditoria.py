@@ -72,7 +72,7 @@ async def main():
             await A.goto(URL + '#ajustes'); await A.wait_for_selector('#exp')
             async with A.expect_download() as d: await A.click('#exp')
             plano = OUT / 'auditoria_sin_cifrar.json'; await (await d.value).save_as(plano)
-            chk('hallazgo 2: sin contraseña del equipo el respaldo sale como antes (y se avisa)', '"cifrado"' not in plano.read_text() and 'sin cifrar' in await A.inner_text('.toast'))
+            chk('hallazgo 2: sin contraseña del equipo el respaldo sale como antes (y se avisa)', '"cifrado"' not in plano.read_text() and 'sin cifrar' in ' '.join(await A.locator('.toast').all_inner_texts()))
             await A.click('#ceq'); await A.fill('#f_c', 'usaer-ficticia-2026'); await A.fill('#f_o', 'usaer-ficticia-2026'); await A.click('.modal button[type=submit]'); await A.wait_for_timeout(300)
             chk('hallazgo 2: Ajustes dice que el aparato cifra sus respaldos', 'cifra' in await A.inner_text('#ceq + p'))
             async with A.expect_download() as d: await A.click('#exp')
