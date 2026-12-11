@@ -1,6 +1,6 @@
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -499,7 +499,10 @@ const MSG_VOZ = {
   'service-not-allowed': 'El navegador no permite el dictado en esta página. Use el micrófono del teclado.',
   'audio-capture': 'No se encontró un micrófono. Revise que esté conectado o use el micrófono del teclado.',
   'language-not-supported': 'El navegador no reconoce español en este equipo. Use el micrófono del teclado.',
-  network: 'El dictado necesita internet y no hay conexión. Escriba o use el micrófono del teclado.',
+  network: 'El dictado se detuvo por un problema de conexión. Escriba o use el micrófono del teclado.',
+  soloEnLinea: 'Para cuidar los datos de los niños, EVAU solo dicta si el navegador reconoce la voz dentro del aparato, sin mandar el audio a internet, y este no puede. Toque el cuadro y use el micrófono del teclado, o abra EVAU en Chrome actualizado en una computadora.',
+  descargable: 'Para dictar sin mandar el audio a internet, este navegador necesita bajar el español una sola vez. Vaya a Ajustes → «Dictado dentro del aparato» y toque «Bajar el español».',
+  revisando: 'Estoy revisando si este aparato puede dictar sin internet. Toque el micrófono otra vez en un momento.',
   falla: 'El dictado se detuvo varias veces seguidas. Intente de nuevo o use el micrófono del teclado.',
   silencio: 'El micrófono se apagó porque no se escuchó nada durante un minuto. Tóquelo otra vez para seguir.'
 };
@@ -509,8 +512,47 @@ function lugarParaDictar() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return { motivo: 'sinVoz' };
   if (location.protocol === 'file:' || window.isSecureContext === false) return { motivo: 'inseguro' };
+  if (VOZ_LOCAL.estado !== 'available') return { motivo: { 'sin-revisar': 'revisando', downloadable: 'descargable', downloading: 'descargable' }[VOZ_LOCAL.estado] || 'soloEnLinea' };
   return { SR };
 }
+/* 1.15.0 · Dictado y control por voz solo dentro del aparato (auditoría del 11/12/2026, hallazgo 3; regla R6).
+   Antes el navegador mandaba el audio a su servicio en internet (en Chrome, a Google). Ahora EVAU pregunta al
+   navegador si reconoce español dentro del aparato (SpeechRecognition.available con processLocally) y solo así
+   enciende el micrófono. Si no puede, el micrófono de EVAU queda apagado y se dice por qué.
+   Candado: todo reconocedor, también los del motor Voz Accesible, pasa por start(); si no es local, no arranca
+   y avisa con el error «service-not-allowed», que el motor y el dictador ya saben apagar. */
+const IDIOMAS_LOCALES = ['es-MX', 'es-US', 'es-ES'];
+const VOZ_LOCAL = { estado: 'sin-revisar', lang: '' };   // available · downloadable · downloading · unavailable · sin-api
+const claseVoz = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+async function revisarVozLocal() {
+  const SR = claseVoz();
+  // sin «available» o sin «processLocally» no hay forma de pedir que el audio se quede en el aparato
+  if (!SR || typeof SR.available !== 'function' || !('processLocally' in SR.prototype)) { Object.assign(VOZ_LOCAL, { estado: 'sin-api', lang: '' }); return VOZ_LOCAL; }
+  let estado = 'unavailable', lang = '';
+  for (const l of IDIOMAS_LOCALES) {
+    let r; try { r = await SR.available({ langs: [l], processLocally: true }); } catch (e) { r = 'unavailable'; }
+    if (r === 'available') { estado = r; lang = l; break; }
+    if (estado === 'unavailable' && (r === 'downloadable' || r === 'downloading')) { estado = r; lang = l; }
+  }
+  Object.assign(VOZ_LOCAL, { estado, lang }); return VOZ_LOCAL;
+}
+async function bajarVozLocal() {
+  const SR = claseVoz();
+  if (!SR || typeof SR.install !== 'function' || !VOZ_LOCAL.lang) return revisarVozLocal();
+  try { await SR.install({ langs: [VOZ_LOCAL.lang], processLocally: true }); } catch (e) { aviso('No se pudo bajar el español: ' + (e && e.message || 'error del navegador') + '.'); }
+  return revisarVozLocal();
+}
+const VOZ_LOCAL_LISTA = revisarVozLocal();
+[window.SpeechRecognition, window.webkitSpeechRecognition].filter((C, i, a) => C && C.prototype && a.indexOf(C) === i).forEach(C => {
+  const arrancarBase = C.prototype.start;
+  C.prototype.start = function () {
+    if (VOZ_LOCAL.estado !== 'available') {
+      setTimeout(() => { if (this.onerror) this.onerror({ error: 'service-not-allowed' }); if (this.onend) this.onend(); }, 0); return;
+    }
+    this.processLocally = true; this.lang = VOZ_LOCAL.lang;
+    return arrancarBase.apply(this, arguments);
+  };
+});
 
 /* Patrón 1 · el dictador. op = { caja, cajas, separador, tomarBase, escribir, alEstado, alEncender, alApagar }
    · caja: dónde se escribe; cajas: todas las que, si se corrigen a mano, hacen que lo siguiente se agregue después.
@@ -616,7 +658,7 @@ function dictarRegistro(act, obs, boton, estado, cambiar) {
 
 /* Patrón 5 · guía plegable con un ejemplo comprobado: el ejemplo pasa por el mismo lector que usa la pantalla */
 const EJEMPLO_REGISTRO = ['Se trabajó lectura de cuento', 'respondió dos preguntas sin ayuda punto en la tercera pidió apoyo'];
-const AVISO_AUDIO = 'El micrófono necesita internet: el navegador manda el audio a su servicio de reconocimiento (en Chrome, a Google) para convertirlo en texto. EVAU no guarda grabaciones: solo el texto que usted revisa.';
+const AVISO_AUDIO = 'El micrófono de EVAU reconoce la voz dentro del aparato: el audio no sale a internet y EVAU no guarda grabaciones, solo el texto que usted revisa. Si el navegador no puede hacerlo dentro del aparato, el micrófono de EVAU no se enciende. El micrófono del teclado del celular depende del teclado: puede mandar el audio a internet.';
 function guiaRegistro() {
   const r = repartirDictado(EJEMPLO_REGISTRO, { act: '', obs: '', modo: 'act' });
   return `<details class="guia"><summary>Cómo dictar aquí</summary><ol><li>Toque <strong>🎙 Dictar</strong> y hable con calma.</li><li>Diga primero <strong>la actividad</strong> y haga una pausa.</li><li>Luego diga <strong>lo que observó</strong>. Puede hacer pausas para pensar: el micrófono sigue encendido hasta que toque <strong>⏹ Detener</strong>.</li><li>Diga «punto» para separar ideas. Si corrige una palabra a mano, lo siguiente se agrega después.</li></ol>
