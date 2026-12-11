@@ -52,6 +52,31 @@ COMBINAR = [
       return normal && r.futuro === 1 && textoResumen(r)[0].startsWith('⚠'); })()"""),
 ]
 
+# Hallazgo 4: «Reemplazar todo» con la base del aparato fallando, y con un archivo dañado; «Combinar» con un archivo dañado
+REEMPLAZAR = """(async () => {
+  const r = {}; const espera = n => new Promise(z => setTimeout(z, n));
+  await guardarArchivo('viejo1', new Blob(['archivo viejo ficticio']));
+  const resp = JSON.parse(JSON.stringify({ app: 'EVAU', version: VERSION, fecha: hoy(), de: 'Prueba', datos: DB, archivos: {} }));
+  resp.datos.alumnos[0].nombre = 'Nombre Nuevo Ficticio';
+  resp.datos.evidencias.push({ id: 'ev-ok', registroId: 'x', nombre: 'foto buena.png' }, { id: 'ev-mal', registroId: 'x', nombre: 'foto dañada.png' });
+  resp.archivos = { 'ev-ok': 'data:text/plain;base64,aG9sYQ==', 'ev-mal': 'data:image/png;base64,%%%' };
+  const f = { name: 'r.json', text: async () => JSON.stringify(resp) };
+  const tx0 = idb.transaction.bind(idb); idb.transaction = (a, m) => { if (Array.isArray(a)) throw new DOMException('sin espacio', 'QuotaExceededError'); return tx0(a, m); };
+  await importarRespaldo(f); await espera(100);
+  r.falla = DB.alumnos[0].nombre !== 'Nombre Nuevo Ficticio' && (await leerEstado()).alumnos[0].nombre !== 'Nombre Nuevo Ficticio' && !!(await idbOp('archivos', 'readonly', s => s.get('viejo1'))) && /exactamente como estaba/.test(document.querySelector('.aviso-archivos').textContent);
+  document.querySelector('.modal [data-cerrar]').click(); idb.transaction = tx0;
+  await importarRespaldo(f); await espera(100);
+  const m = document.querySelector('.modal').textContent;
+  r.reemplaza = (await leerEstado()).alumnos[0].nombre === 'Nombre Nuevo Ficticio' && !!(await idbOp('archivos', 'readonly', s => s.get('ev-ok'))) && !(await idbOp('archivos', 'readonly', s => s.get('viejo1'))) && m.includes('foto dañada.png');
+  document.querySelector('.modal [data-cerrar]').click();
+  resp.datos.evidencias.push({ id: 'ev-mal2', registroId: 'x', nombre: 'audio dañado.m4a', _m: { t: new Date().toISOString(), u: 'u2', n: 'Otra' } });
+  resp.archivos = { 'ev-mal2': 'data:audio/mp4;base64,%%%' };
+  await combinarRespaldo([{ name: 'c.json', text: async () => JSON.stringify(resp) }]); await espera(100);
+  document.querySelector('.modal [data-ok]').click(); await espera(300);
+  r.combinar = (document.querySelector('.modal') || {}).textContent.includes('audio dañado.m4a');
+  return r;
+})()"""
+
 async def main():
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8771', '--directory', str(RAIZ)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
@@ -91,6 +116,13 @@ async def main():
             await B.click('.modal [data-no]'); await B.set_input_files('#comb', str(plano)); await B.wait_for_selector('.resumen-comb')
             chk('hallazgo 2: los respaldos de antes, sin cifrar, se siguen abriendo', await B.locator('.modal .caja.ok').count() == 1)
             await cA.close(); await cB.close()
+            cR = await b.new_context(); R = await cR.new_page(); R.on('pageerror', lambda e: errs.append('R: ' + str(e)))
+            await R.goto(URL); await R.fill('#clave', '0000'); await R.click('button[type=submit]'); await R.click('#demo'); await R.wait_for_selector('a.carpeta')
+            r4 = await R.evaluate(REEMPLAZAR)
+            chk('hallazgo 4: si el aparato no puede guardar, «Reemplazar todo» no borra nada y lo dice', r4['falla'], str(r4))
+            chk('hallazgo 4: «Reemplazar todo» con un archivo dañado: entra lo demás y dice cuál faltó', r4['reemplaza'], str(r4))
+            chk('hallazgo 4: «Combinar» avisa con nombre el archivo que no se pudo copiar', r4['combinar'], str(r4))
+            await cR.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:

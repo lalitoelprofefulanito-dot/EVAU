@@ -1,6 +1,6 @@
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -197,16 +197,34 @@ function idbOp(almacen, modo, fn) {
   });
 }
 const leerEstado = () => idbOp('kv', 'readonly', s => s.get('estado'));
-function guardar(accion) {
+function anotar(accion) {
   sellar();
   if (accion) {
     DB.bitacora.push({ f: hoy() + ' ' + ahora(), u: USUARIO ? USUARIO.nombre : '—', a: accion });
     if (DB.bitacora.length > 500) DB.bitacora = DB.bitacora.slice(-500);
   }
+}
+function guardar(accion) {
+  anotar(accion);
   return idbOp('kv', 'readwrite', s => s.put(DB, 'estado'));
 }
 const mem = {};
-async function guardarArchivo(id, blob) { mem[id] = blob; await idbOp('archivos', 'readwrite', s => s.put(blob, id)); }
+/* 1.16.0 · «Reemplazar todo» (auditoría, hallazgo 4): la información y todos los archivos se escriben en UNA sola
+   operación de la base del aparato. O entra todo, o el aparato queda exactamente como estaba. Devuelve true o false. */
+function guardarReemplazando(accion, archivos) {
+  anotar(accion);
+  const listo = ok => { if (ok) { for (const k in mem) delete mem[k]; Object.assign(mem, archivos); } return ok; };
+  if (!idb) { marcarGuardado(false, 'sin-base'); return Promise.resolve(listo(true)); }   // sin base: solo mientras EVAU esté abierta
+  return new Promise(res => {
+    try {
+      const tx = idb.transaction(['kv', 'archivos'], 'readwrite'), a = tx.objectStore('archivos');
+      tx.objectStore('kv').put(DB, 'estado'); a.clear(); for (const id in archivos) a.put(archivos[id], id);
+      tx.oncomplete = () => { if (errorGuardado) marcarGuardado(true); res(listo(true)); };
+      tx.onerror = tx.onabort = () => res(listo(false));
+    } catch (e) { res(listo(false)); }
+  });
+}
+async function guardarArchivo(id, blob) { mem[id] = blob; return (await idbOp('archivos', 'readwrite', s => s.put(blob, id))) !== undefined; }   // true si quedó guardado
 async function leerArchivo(id) { return (await idbOp('archivos', 'readonly', s => s.get(id))) || mem[id] || null; }
 async function borrarArchivos() { for (const k in mem) delete mem[k]; await idbOp('archivos', 'readwrite', s => s.clear()); }
 
