@@ -26,7 +26,7 @@ function unirPorCurp(L, E, res) {
   if (!viejos.length) return;
   E.alumnos.forEach(a => { if (mapa[a.id]) a.id = mapa[a.id]; });
   ['registros', 'evidencias', 'documentos', 'informes'].forEach(c => (E[c] || []).forEach(x => { if (mapa[x.alumnoId]) x.alumnoId = mapa[x.alumnoId]; }));
-  MAPAS.forEach(c => { const m = E[c] || {}; viejos.forEach(v => { if (m[v] === undefined) return; const n = mapa[v]; if (m[n] === undefined || tiempo(m[v]) > tiempo(m[n])) m[n] = m[v]; delete m[v]; }); });
+  MAPAS.forEach(c => { const m = E[c] || {}; viejos.forEach(v => { if (m[v] === undefined) return; const n = mapa[v]; m[n] = m[n] === undefined ? m[v] : mezclarFichas(m[n], m[v]).x; delete m[v]; }); });   // 1.13.0: se unen dato por dato
   (E.borrados || []).forEach(b => { if (b.c === 'alumnos' && mapa[b.id]) b.id = mapa[b.id]; });
   res.unidosCurp = (res.unidosCurp || 0) + viejos.length;
 }
