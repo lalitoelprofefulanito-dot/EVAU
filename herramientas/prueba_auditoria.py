@@ -144,6 +144,32 @@ async def main():
             cerro = await K.evaluate("(() => { ultimoUso = Date.now() - 11 * 60000; return revisarInactividad(); })()")
             chk('hallazgo 6: la sesión se cierra sola después de 10 minutos sin uso', cerro and await K.locator('#clave').count() == 1 and '10 minutos' in await K.inner_text('.aviso-sesion'))
             await cK.close()
+            # Hallazgo 7: un respaldo alterado no mete código ni descarga de afuera
+            cL = await b.new_context(); L = await cL.new_page(); L.on('pageerror', lambda e: errs.append('L: ' + str(e)))
+            await L.goto(URL); await L.wait_for_selector('#clave'); await L.fill('#clave', '0000'); await L.click('button[type=submit]'); await L.click('#demo'); await L.wait_for_selector('a.carpeta')
+            r7 = await L.evaluate("""async () => {
+              window.__x = 0; const espera = n => new Promise(z => setTimeout(z, n)), r = {};
+              const base = JSON.parse(JSON.stringify({ app: 'EVAU', version: VERSION, fecha: hoy(), de: 'Prueba', datos: DB, archivos: {} }));
+              const f = o => ({ name: 'alterado.json', text: async () => JSON.stringify(o) });
+              const m1 = JSON.parse(JSON.stringify(base)); m1.datos.alumnos[0].id = 'a1" onmouseover="window.__x=1';
+              await importarRespaldo(f(m1)); await espera(150);
+              r.idRaro = /no reconoce/.test([...document.querySelectorAll('.toast')].map(t => t.textContent).join(' ')) && DB.alumnos[0].id !== m1.datos.alumnos[0].id;
+              const m2 = JSON.parse(JSON.stringify(base)); m2.datos.usaer.logoIzq = 'x" onerror="window.__x=1';
+              m2.datos.informes.push({ id: 'infp', alumnoId: m2.datos.alumnos[0].id, tipo: 'Final del ciclo', fecha: hoy(), usuarioId: 'u1', html: '<p>Texto del informe</p><img src="x" onerror="window.__x=1"><script>window.__x=1</script>' });
+              let afuera = false; const f0 = window.fetch; window.fetch = (u, ...a) => { if (!String(u).startsWith('data:')) afuera = true; return f0(u, ...a); };
+              m2.datos.evidencias.push({ id: 'evp', registroId: 'x', nombre: 'foto de afuera.png' }); m2.archivos = { evp: 'https://ejemplo.invalid/foto.png' };
+              await importarRespaldo(f(m2)); await espera(300); window.fetch = f0;
+              const av = document.querySelector('.aviso-archivos')?.textContent || '', inf = porId('informes', 'infp');
+              r.limpia = DB.usaer.logoIzq === '' && inf && inf.html.includes('Texto del informe') && !/onerror|script/.test(inf.html) && /Se quitaron/.test(av);
+              r.noAfuera = !afuera && (document.querySelector('.modal')?.textContent || '').includes('foto de afuera.png');
+              document.querySelector('.modal [data-cerrar]')?.click(); await espera(100);
+              r.nadaCorrio = window.__x === 0; return r;
+            }""")
+            chk('hallazgo 7: un respaldo con identificadores raros no se abre', r7['idRaro'])
+            chk('hallazgo 7: escudos que no son imagen y código en documentos se quitan, y EVAU lo dice', r7['limpia'])
+            chk('hallazgo 7: un archivo que no viene dentro del respaldo no se descarga de afuera y se nombra', r7['noAfuera'])
+            chk('hallazgo 7: nada del respaldo alterado llegó a ejecutarse', r7['nadaCorrio'])
+            await cL.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:
