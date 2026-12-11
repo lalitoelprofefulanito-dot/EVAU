@@ -11,8 +11,8 @@
      con el control por voz encendido, ese dictado también se detiene diciendo «terminar dictado». */
 const LLAVE_ACC = 'evau-accesibilidad';
 const ACC_DEF = { voz: false, pos: 'abajo-izquierda', tam: 'normal' };
-function prefAcc() { try { return Object.assign({}, ACC_DEF, JSON.parse(localStorage.getItem(LLAVE_ACC) || '{}')); } catch (e) { return Object.assign({}, ACC_DEF); } }
-function guardarAcc(p) { try { localStorage.setItem(LLAVE_ACC, JSON.stringify(p)); } catch (e) { } }
+function prefAcc() { try { return Object.assign({}, ACC_DEF, JSON.parse(leerPreferencia(LLAVE_ACC) || '{}')); } catch (e) { return Object.assign({}, ACC_DEF); } }
+function guardarAcc(p) { return guardarPreferencia(LLAVE_ACC, JSON.stringify(p)); }
 const POSICIONES = [['abajo-izquierda', 'Abajo a la izquierda'], ['abajo-derecha', 'Abajo a la derecha'], ['arriba-izquierda', 'Arriba a la izquierda'], ['arriba-derecha', 'Arriba a la derecha']];
 const CIFRAS = { cero: '0', uno: '1', una: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9' };
 /* «cero cero 1 2», «00 12», «mil doscientos treinta y cuatro» no: la clave se dice cifra por cifra */

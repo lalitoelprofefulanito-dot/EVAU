@@ -59,8 +59,8 @@ function cambiarMiClave() {
 
 /* ---------- Aviso de respaldo ---------- */
 const LLAVE_RESP = 'evau-ultimo-respaldo';
-function ultimoRespaldo() { try { return localStorage.getItem(LLAVE_RESP) || ''; } catch (e) { return ''; } }
-function marcarRespaldo() { try { localStorage.setItem(LLAVE_RESP, hoy()); } catch (e) { } }
+function ultimoRespaldo() { return leerPreferencia(LLAVE_RESP) || ''; }
+function marcarRespaldo() { return guardarPreferencia(LLAVE_RESP, hoy()); }
 function diasSinRespaldo() { const u = ultimoRespaldo(); return u ? Math.floor((new Date(hoy() + 'T12:00:00') - new Date(u + 'T12:00:00')) / 864e5) : null; }
 function avisoRespaldo() {
   if (!DB.alumnos.length) return '';
