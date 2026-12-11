@@ -455,16 +455,68 @@ function vEstadistica(v) {
 
 /* ---------- Ajustes, respaldo y bitácora ---------- */
 const aDataURL = blob => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+/* 1.14.0 · Respaldo cifrado con la contraseña del equipo (auditoría del 11/12/2026, hallazgo 2).
+   La maestra de apoyo elige la contraseña y la dice de palabra; cada aparato la escribe una vez y la recuerda
+   en sus preferencias (nunca viaja en el respaldo). Sin contraseña, el respaldo sale como antes y se avisa.
+   Cifrado: {app:'EVAU', cifrado:1, version, kdf:{n,it}, sal, iv, datos} con PBKDF2-SHA256 + AES-GCM (WebCrypto).
+   Los respaldos de antes, sin «cifrado», se siguen abriendo igual. */
+const LLAVE_EQUIPO = 'evau-contrasena-equipo', ITER_EQUIPO = 310000;
+const contrasenaEquipo = () => leerPreferencia(LLAVE_EQUIPO) || '';
+const aB64 = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
+const deB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function llaveEquipo(pass, sal, it) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: it }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function cifrarRespaldo(texto, pass) {
+  const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await llaveEquipo(pass, sal, ITER_EQUIPO), new TextEncoder().encode(texto));
+  return JSON.stringify({ app: 'EVAU', cifrado: 1, version: VERSION, kdf: { n: 'PBKDF2-SHA256', it: ITER_EQUIPO }, sal: aB64(sal), iv: aB64(iv), datos: aB64(new Uint8Array(c)) });
+}
+async function descifrarRespaldo(o, pass) {
+  const it = o.kdf && o.kdf.it;
+  if (!Number.isInteger(it) || it < 100000 || it > 5000000) throw new Error('iteraciones');
+  const t = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(o.iv) }, await llaveEquipo(pass, deB64(o.sal), it), deB64(o.datos));
+  return JSON.parse(new TextDecoder().decode(t));
+}
+const errorRespaldo = m => Object.assign(new Error(m), { paraMaestra: m });
+/* Pide la contraseña en una ventana; '' si la persona cancela */
+const pedirContrasena = nombre => new Promise(res => {
+  const v = formulario('Contraseña del equipo', [{ k: 'c', label: 'Contraseña del equipo', req: 1, tipo: 'password' }], {}, o => res(o.c),
+    `<p>El respaldo «${esc(nombre)}» está cifrado. Escriba la contraseña del equipo: este aparato la recordará y ya no se la volverá a pedir.</p>`);
+  const cerrar = v.cerrar; v.cerrar = () => { cerrar(); setTimeout(() => res(''), 0); };
+});
+function ponerContrasenaEquipo() {
+  formulario('Contraseña del equipo para los respaldos', [{ k: 'c', label: 'Contraseña del equipo (8 o más letras o números)', req: 1, tipo: 'password' }, { k: 'o', label: 'Repítala', req: 1, tipo: 'password' }], {}, o => {
+    if (o.c.length < 8) { aviso('La contraseña del equipo debe tener 8 o más letras o números.'); return; }
+    if (o.c !== o.o) { aviso('Las dos contraseñas no coinciden.'); return; }
+    guardarPreferencia(LLAVE_EQUIPO, o.c); pintar(); aviso('Listo: desde ahora los respaldos de este aparato salen cifrados.');
+  }, '<p>La elige la maestra de apoyo y la dice de palabra a cada persona del equipo; no la mande por mensaje. Cada aparato la escribe aquí una sola vez. Sin esta contraseña nadie puede abrir los respaldos, ni EVAU: guárdela en un lugar seguro.</p>');
+}
 async function exportarRespaldo() {
   const archivos = {};
   for (const m of [...DB.evidencias, ...DB.documentos]) { const b = await leerArchivo(m.id); if (b) archivos[m.id] = await aDataURL(b); }
-  descargar('EVAU_respaldo_' + archivoSeguro(USUARIO ? USUARIO.nombre : '') + '_' + hoy() + '.json', JSON.stringify({ app: 'EVAU', version: VERSION, fecha: hoy(), de: USUARIO ? USUARIO.nombre : '', datos: DB, archivos }), 'application/json');
+  const texto = JSON.stringify({ app: 'EVAU', version: VERSION, fecha: hoy(), de: USUARIO ? USUARIO.nombre : '', datos: DB, archivos }), pass = contrasenaEquipo();
+  descargar('EVAU_respaldo_' + archivoSeguro(USUARIO ? USUARIO.nombre : '') + '_' + hoy() + '.json', pass ? await cifrarRespaldo(texto, pass) : texto, 'application/json');
+  if (!pass) aviso('Este respaldo salió sin cifrar. Ponga la contraseña del equipo en Ajustes → Respaldo para que salga protegido.');
   marcarRespaldo();
   guardar('Descarga de respaldo');
 }
 async function leerRespaldo(file) {
-  const o = JSON.parse(await file.text());
-  if (o.app !== 'EVAU' || !o.datos || !Array.isArray(o.datos.alumnos)) throw new Error('formato');
+  let o; try { o = JSON.parse(await file.text()); } catch (e) { throw errorRespaldo('«' + file.name + '» no es un respaldo válido de EVAU.'); }
+  if (o && o.app === 'EVAU' && o.cifrado) {
+    if (![o.sal, o.iv, o.datos].every(x => typeof x === 'string')) throw errorRespaldo('«' + file.name + '» no es un respaldo válido de EVAU.');
+    let pass = contrasenaEquipo(), abierto = null;
+    if (pass) try { abierto = await descifrarRespaldo(o, pass); } catch (e) { abierto = null; /* otra contraseña: se pide abajo */ }
+    if (!abierto) {
+      pass = await pedirContrasena(file.name);
+      if (!pass) throw errorRespaldo('No se abrió «' + file.name + '»: hace falta la contraseña del equipo.');
+      try { abierto = await descifrarRespaldo(o, pass); } catch (e) { throw errorRespaldo('La contraseña no abre «' + file.name + '». Pídasela a la maestra de apoyo.'); }
+      if (!contrasenaEquipo()) guardarPreferencia(LLAVE_EQUIPO, pass);
+    }
+    o = abierto;
+  }
+  if (!o || o.app !== 'EVAU' || !o.datos || !Array.isArray(o.datos.alumnos)) throw errorRespaldo('«' + file.name + '» no es un respaldo válido de EVAU.');
   return o;
 }
 /* Combinar: junta lo del respaldo con lo de este dispositivo. Primero muestra qué va a entrar. */
@@ -472,7 +524,7 @@ async function combinarRespaldo(files) {
   files = Array.isArray(files) ? files : [files];
   let acc = DB; const partes = [], archivos = {};
   for (const f of files) {
-    let o; try { o = await leerRespaldo(f); } catch (e) { aviso('«' + f.name + '» no es un respaldo válido de EVAU.'); return; }
+    let o; try { o = await leerRespaldo(f); } catch (e) { aviso(e.paraMaestra || '«' + f.name + '» no es un respaldo válido de EVAU.'); return; }
     const r = combinarEstados(acc, o.datos); acc = r.datos; Object.assign(archivos, o.archivos || {});
     partes.push({ o, resumen: r.resumen });
   }
@@ -496,7 +548,7 @@ async function importarRespaldo(file) {
     const u = USUARIO.id; DB = migrar(o.datos); calcularHuellas(); await borrarArchivos();
     for (const id in (o.archivos || {})) await guardarArchivo(id, await (await fetch(o.archivos[id])).blob());
     USUARIO = porId('usuarios', u) || DB.usuarios[0]; await guardar('Restauración de respaldo'); montar(); aviso('Respaldo restaurado.');
-  } catch (e) { aviso('Ese archivo no es un respaldo válido de EVAU.'); }
+  } catch (e) { aviso(e.paraMaestra || 'Ese archivo no es un respaldo válido de EVAU.'); }
 }
 const CAMPOS_USAER = [{ k: 'unidad', label: 'Nombre de la unidad (como va en el encabezado)', req: 1 }, { k: 'cct', label: 'CCT de la unidad' }, { k: 'turno', label: 'Turno' }, { k: 'domicilio', label: 'Domicilio' }, { k: 'directora', label: 'Director(a) de la USAER (firma Vo. Bo.)' },
   { k: 'encabezado', label: 'Texto antes de la condición en el encabezado del plan', tipo: 'select', req: 1, opciones: ['CONDICIÓN DEL ALUMNO:', 'EL ALUMNO PRESENTA UNA BARRERA DE APRENDIZAJE Y PARTICIPACIÓN ASOCIADA A:'], ayuda: 'La revisión del plan señaló que las barreras están en el contexto y no en el alumno. Use la segunda opción solo si así lo exige el formato oficial.' },
@@ -504,11 +556,12 @@ const CAMPOS_USAER = [{ k: 'unidad', label: 'Nombre de la unidad (como va en el 
 function vAjustes(v) {
   const u = DB.usaer;
   v.innerHTML = `<h1>Ajustes</h1><div class="inst-ajustes"></div>
-  <div class="caja"><h2>Cuidado de la información</h2><p>La información se guarda <strong>solo en este dispositivo y en este navegador</strong>, sin cifrar; no se envía a ningún servidor. Use <strong>bloqueo de pantalla</strong> en el aparato, cambie su clave, descargue su respaldo seguido y compártalo solo con el equipo.</p></div>
+  <div class="caja"><h2>Cuidado de la información</h2><p>La información se guarda <strong>solo en este dispositivo y en este navegador</strong> y no se envía a ningún servidor. En el aparato no va cifrada: use <strong>bloqueo de pantalla</strong> y cambie su clave. Los respaldos salen <strong>cifrados</strong> cuando el aparato tiene la contraseña del equipo; descárguelo seguido y compártalo solo con el equipo.</p></div>
   <div class="caja"><h2>Datos del servicio de apoyo (encabezado del plan)</h2><p><strong>${esc(u.unidad)}</strong><br>CCT: ${esc(u.cct)} · Turno: ${esc(u.turno)}<br>${esc(u.domicilio)}<br>Director(a) USAER: ${esc(u.directora)}<br>Encabezado: ${esc(u.encabezado)}<br>${esc(u.zona || '')}${u.lugar ? ' · ' + esc(u.lugar) : ''}</p>
   <p><strong>Escudos y logotipos del encabezado</strong> (opcionales; van en todos los documentos, a los lados del texto, como en los formatos de la USAER; en cada documento se pueden quitar):</p><div class="fila logos-aj">${[['logoIzq', 'izquierdo'], ['logoDer', 'derecho'], ['logoExtra', 'derecho 2 (p. ej. USAER)']].map(([k, nom]) => `<div>${u[k] ? `<img src="${u[k]}" alt="Escudo ${nom}" style="height:56px;border:1px solid #000">` : `<em>Sin escudo ${nom}</em>`}<br>${ed(`<label class="sec chico boton-archivo">${u[k] ? 'Cambiar' : 'Agregar'} ${nom}<input type="file" accept="image/*" data-logo="${k}" hidden></label>${u[k] ? ` <button class="sec chico" data-qlogo="${k}">Quitar</button>` : ''}`)}</div>`).join('')}</div><p>Ciclo escolar: <strong>${esc(DB.config.ciclo)}</strong></p>${ed('<div class="fila"><button class="sec" id="usa">Editar datos del servicio</button><button class="sec" id="cfg">Cambiar ciclo escolar</button></div>')}</div>
   <div class="caja"><h2>Profesionales</h2><table><tr><th>Nombre</th><th>Función</th><th>Escuelas que atiende</th><th>Clave</th><th></th></tr>${DB.usuarios.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(CAT.roles[x.rol])}</td><td>${esc(x.rol === 'direccion' ? 'Todas (consulta)' : escuelasDe(x))}</td><td>${x.clave ? 'Propia' + ed(` <button class="sec chico" data-reset="${x.id}">Volver a 0000</button>`) : '0000'}</td><td>${ed(`<button class="sec chico" data-u="${x.id}">Editar</button>`)}</td></tr>`).join('')}</table>${ed('<button class="sec" id="nu">＋ Agregar profesional</button>')}<div class="fila"><button class="sec" id="miclave">🔑 Cambiar mi clave</button></div><p class="nota">Cada persona entra con 0000 hasta que cambie su clave con «Cambiar mi clave». La clave protege la entrada, pero <strong>no cifra</strong> la información. Dirección consulta todo y escribe solo en la carpeta general de cada escuela. Si la directora también es maestra de apoyo, regístrela dos veces, una con cada función.</p><p class="nota">Cada maestra de apoyo suele atender una o dos escuelas, y cada escuela puede tener otro psicólogo. Marque las escuelas de cada persona: así el plan de intervención pone en «Participantes» solo al equipo de la escuela del alumno. La maestra de comunicación es una sola para toda la USAER: déjela sin escuelas marcadas y aparecerá en todas.</p></div>
   <div class="caja"><h2>Respaldo y trabajo en equipo</h2><p>El respaldo es un archivo con toda la información, las evidencias y los documentos de este dispositivo.</p>
+  <div class="opcion-resp"><button class="sec" id="ceq">🔒 ${contrasenaEquipo() ? 'Cambiar' : 'Poner'} la contraseña del equipo</button><p>${contrasenaEquipo() ? 'Este aparato <strong>cifra</strong> sus respaldos con la contraseña del equipo y abre sin preguntar los que vienen cifrados con ella.' : '<strong>Los respaldos de este aparato salen sin cifrar.</strong> La maestra de apoyo elige una contraseña del equipo y cada aparato la escribe aquí una vez.'}</p></div>
   <div class="opcion-resp"><button id="exp">Descargar respaldo</button><p>Para guardar una copia, o para pasarle su trabajo a otra persona del equipo. <strong>Último respaldo descargado en este aparato:</strong> ${ultimoRespaldo() ? esc(flarga(ultimoRespaldo())) : 'ninguno'}.</p></div>
   ${ed(`<div class="opcion-resp"><label class="boton" style="margin:0">Combinar respaldos<input id="comb" type="file" accept="application/json,.json" multiple hidden></label><p><strong>Recomendado.</strong> Puede elegir <strong>varios archivos a la vez</strong> (por ejemplo, el corte de fin de mes de cada escuela). Junta lo del respaldo con lo de este dispositivo. No se pierde nada: si el mismo dato cambió en los dos lados, se queda el cambio más reciente. Antes de aplicar, EVAU le dice qué va a entrar.</p></div>
   <div class="opcion-resp"><label class="boton peligro" style="margin:0">Reemplazar todo con un respaldo<input id="imp" type="file" accept="application/json,.json" hidden></label><p>Solo para un dispositivo nuevo o vacío: borra lo de este dispositivo y deja únicamente lo del respaldo.</p></div>
@@ -526,6 +579,7 @@ function vAjustes(v) {
   pintarInstalar();
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const x = porId('usuarios', b.dataset.reset); confirmar('La clave de ' + x.nombre + ' volverá a ser 0000.', async () => { delete x.clave; if (USUARIO.id === x.id) USUARIO = x; await guardar('Clave de ' + x.nombre + ' vuelta a 0000'); pintar(); aviso('Listo: la clave de ' + x.nombre + ' es 0000.'); }); });
   $('#exp').onclick = exportarRespaldo;
+  $('#ceq').onclick = ponerContrasenaEquipo;
   if (!puedeEditar()) return;
   document.querySelectorAll('[data-logo]').forEach(inp => inp.onchange = async () => { const f = inp.files[0]; if (!f) return; if (f.size > 400000) { aviso('La imagen es muy pesada (más de 400 KB). Use una más chica.'); return; } DB.usaer[inp.dataset.logo] = await aDataURL(f); guardar('Logotipo del encabezado'); pintar(); });
   document.querySelectorAll('[data-qlogo]').forEach(b => b.onclick = () => { delete DB.usaer[b.dataset.qlogo]; guardar('Logotipo quitado'); pintar(); });
