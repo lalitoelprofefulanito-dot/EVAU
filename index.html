@@ -1583,7 +1583,7 @@ nav.menu{top:var(--va-arriba,0px)}
 
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2379,6 +2379,7 @@ function cargarEjemplo() {
   d.apoyo = { a1: ap };
   d.documentos = [{ id: 'd1', alumnoId: 'a1', tipo: 'Informe final', ciclo: '2025-2026', nombre: 'informe_final_2025-2026.pdf (ejemplo sin archivo)', tipoArchivo: '', fecha: '2026-07-08', sinArchivo: true }];
   d.valoraciones = { a1: { 0: { i: 'R', m: 'P', f: '', ev: 'Registros de lectura de octubre y noviembre.' } } };
+  d.config.ejemplo = true;   // 1.18.0 (auditoría, hallazgo 8): así nunca se combina con datos reales
   DB = d; calcularHuellas();
 }
 
@@ -2827,17 +2828,31 @@ function limpiarRespaldo(o) {
   o.quitados = n; return true;
 }
 const TEXTO_QUITADOS = n => n ? (n === 1 ? ' Se quitó 1 parte' : ' Se quitaron ' + n + ' partes') + ' que no parecía' + (n === 1 ? '' : 'n') + ' de EVAU (imágenes, enlaces o código de afuera).' : '';
+/* 1.18.0 (auditoría, hallazgo 8): los datos de ejemplo no se combinan con datos reales.
+   Ejemplo = marcado al cargarlo, o (respaldos de antes) con las escuelas ficticias del ejemplo. */
+const esEjemplo = d => !!(d && ((d.config && d.config.ejemplo === true) || (d.escuelas || []).some(e => /^00DPR000[01]Z$/.test(e.cct || ''))));
+const conReales = d => !esEjemplo(d) && (d.alumnos || []).length > 0;
+function mezclaEjemplo(aqui, resp, nombre) {
+  if (esEjemplo(resp) && conReales(aqui)) return '«' + nombre + '» trae datos de ejemplo y este aparato tiene alumnos reales. No se combinan, para que no se mezclen alumnos ficticios con los reales.';
+  if (esEjemplo(aqui) && conReales(resp)) return '«' + nombre + '» trae alumnos reales y este aparato tiene datos de ejemplo. No se combinan, para que no se mezclen. Para pasar los datos reales a este aparato use «Reemplazar todo».';
+  return '';
+}
+/* Misma persona del equipo (mismo identificador) con otro nombre real en cada lado: puede ser otra persona */
+const otroNombre = (aqui, resp) => (resp.usuarios || []).map(u => [porIdEn(aqui, u.id), u]).filter(([x, u]) => x && x.nombre !== u.nombre && !/Ficticio/.test(x.nombre + u.nombre))
+  .map(([x, u]) => '⚠ «' + x.nombre + '» en este aparato y «' + u.nombre + '» en el respaldo ocupan el mismo lugar del equipo. Si son dos personas distintas, no combine: la maestra de apoyo da de alta a la persona nueva en Ajustes.');
+const porIdEn = (d, id) => (d.usuarios || []).find(u => u.id === id);
 /* Combinar: junta lo del respaldo con lo de este dispositivo. Primero muestra qué va a entrar. */
 async function combinarRespaldo(files) {
   files = Array.isArray(files) ? files : [files];
   let acc = DB; const partes = [], archivos = {};
   for (const f of files) {
     let o; try { o = await leerRespaldo(f); } catch (e) { aviso(e.paraMaestra || '«' + f.name + '» no es un respaldo válido de EVAU.'); return; }
-    const r = combinarEstados(acc, o.datos); acc = r.datos; Object.assign(archivos, o.archivos || {});
-    partes.push({ o, resumen: r.resumen });
+    const mezcla = mezclaEjemplo(acc, o.datos, f.name); if (mezcla) { avisoArchivos(mezcla, []); return; }
+    const nombres = otroNombre(acc, o.datos), r = combinarEstados(acc, o.datos); acc = r.datos; Object.assign(archivos, o.archivos || {});
+    partes.push({ o, resumen: r.resumen, nombres });
   }
   const tit = partes.length === 1 ? 'Combinar el respaldo' + (partes[0].o.de ? ' de ' + partes[0].o.de : '') : 'Combinar ' + partes.length + ' respaldos';
-  const v = abrirModal(`<h2>${esc(tit)}</h2>${partes.map(({ o, resumen }) => `<div class="caja ok"><h3>${esc(o.de ? 'De ' + o.de : 'Respaldo')} · ${esc(flarga(o.fecha) || 'sin fecha')}${o.version ? ' · EVAU ' + esc(o.version) : ''}</h3><ul class="resumen-comb">${textoResumen(resumen).map(l => `<li>${l.startsWith('⚠') ? '<strong>' + esc(l) + '</strong>' : esc(l)}</li>`).join('')}</ul></div>`).join('')}
+  const v = abrirModal(`<h2>${esc(tit)}</h2>${partes.map(({ o, resumen, nombres }) => `<div class="caja ok"><h3>${esc(o.de ? 'De ' + o.de : 'Respaldo')} · ${esc(flarga(o.fecha) || 'sin fecha')}${o.version ? ' · EVAU ' + esc(o.version) : ''}</h3><ul class="resumen-comb">${[...nombres, ...textoResumen(resumen)].map(l => `<li>${l.startsWith('⚠') ? '<strong>' + esc(l) + '</strong>' : esc(l)}</li>`).join('')}</ul></div>`).join('')}
   <p>No se borra nada de este dispositivo, salvo lo que otra persona quitó después de que usted lo guardó.</p>
   <div class="fila"><button data-ok>Sí, combinar</button><button class="sec" data-no>Cancelar</button></div>`);
   $('[data-no]', v).onclick = () => v.cerrar();

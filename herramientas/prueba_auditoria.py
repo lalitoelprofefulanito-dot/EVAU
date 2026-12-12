@@ -170,6 +170,29 @@ async def main():
             chk('hallazgo 7: un archivo que no viene dentro del respaldo no se descarga de afuera y se nombra', r7['noAfuera'])
             chk('hallazgo 7: nada del respaldo alterado llegó a ejecutarse', r7['nadaCorrio'])
             await cL.close()
+            # Hallazgo 8: los datos de ejemplo no se combinan con datos reales
+            cE = await b.new_context(); E = await cE.new_page(); E.on('pageerror', lambda e: errs.append('E: ' + str(e)))
+            await E.goto(URL); await E.wait_for_selector('#clave'); await E.fill('#clave', '0000'); await E.click('button[type=submit]'); await E.click('#demo'); await E.wait_for_selector('a.carpeta')
+            r8 = await E.evaluate("""async () => {
+              const r = {}, espera = n => new Promise(z => setTimeout(z, n)), modal = () => document.querySelector('.modal')?.textContent || '', cerrar = () => document.querySelectorAll('.modal').forEach(m => m.remove());
+              const f = (d, n) => ({ name: n, text: async () => JSON.stringify({ app: 'EVAU', version: VERSION, fecha: hoy(), de: n, datos: d, archivos: {} }) });
+              const demo = JSON.parse(JSON.stringify(DB)); r.marcado = esEjemplo(DB);
+              const real = estadoVacio(); real.usuarios[0].nombre = 'Mtra. Ana Prueba'; real.escuelas.push({ id: 'esc1', nombre: 'Primaria de prueba', cct: '99DPR9999X' }); real.alumnos.push({ id: 'al1', nombre: 'Alumno de prueba', escuelaId: 'esc1', grupoId: '', condicion: 'Discapacidad intelectual' });
+              await combinarRespaldo([f(real, 'real.json')]); await espera(150);
+              r.ejemploNoRecibeReal = /trae alumnos reales/.test(modal()) && !porId('alumnos', 'al1'); cerrar();
+              DB = migrar(JSON.parse(JSON.stringify(real))); calcularHuellas(); USUARIO = DB.usuarios[0]; await guardar('prueba real'); montar();
+              await combinarRespaldo([f(demo, 'ejemplo.json')]); await espera(150);
+              r.realNoRecibeEjemplo = /datos de ejemplo/.test(modal()) && !DB.alumnos.some(a => /Ficticio/.test(a.nombre)); cerrar();
+              const otro = JSON.parse(JSON.stringify(real)); otro.usuarios[0].nombre = 'Mtra. Beatriz Prueba';
+              await combinarRespaldo([f(otro, 'b.json')]); await espera(150);
+              r.avisaOtroNombre = /mismo lugar del equipo/.test(document.querySelector('.resumen-comb')?.textContent || ''); cerrar();
+              return r;
+            }""")
+            chk('hallazgo 8: los datos de ejemplo quedan marcados', r8['marcado'])
+            chk('hallazgo 8: un aparato de ejemplo no combina un respaldo real (indica «Reemplazar todo»)', r8['ejemploNoRecibeReal'])
+            chk('hallazgo 8: un aparato con alumnos reales no combina un respaldo de ejemplo', r8['realNoRecibeEjemplo'])
+            chk('hallazgo 8: avisa si la misma persona del equipo trae otro nombre', r8['avisaOtroNombre'])
+            await cE.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:
