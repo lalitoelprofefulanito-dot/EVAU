@@ -58,10 +58,18 @@ jobs:
           fi
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.12" }
-      - name: Pruebas propias de EVAU (114 comprobaciones y las de la auditoría)
+      - name: Pruebas propias de EVAU (114 comprobaciones, las de la auditoría, accesibilidad e instalación)
         run: |
           pip install playwright==1.63.0 pillow
           python -m playwright install --with-deps chromium
           python3 herramientas/prueba.py
           python3 herramientas/prueba_guardado.py
           python3 herramientas/prueba_auditoria.py
+          # 1.21.0 (auditoría, hallazgo 11): también accesibilidad e instalación. Estas dos imprimen «RESULTADO x de y» sin fallar solas,
+          # así que aquí se revisa que x sea igual a y.
+          for p in prueba_accesibilidad prueba_instalar; do
+            python3 herramientas/$p.py | tee /tmp/$p.txt
+            r=$(grep '^RESULTADO' /tmp/$p.txt | tail -n 1 || true)
+            set -- $r
+            if [ -z "$r" ] || [ "$2" != "$4" ]; then echo "::error::$p: $r"; exit 1; fi
+          done
