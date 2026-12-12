@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.21.0)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.22.0)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -9,6 +9,7 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 - **Dictado por voz:** botón «🎙 Dictar» (Chrome o Edge, con internet y permiso de micrófono). Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. En cualquier celular también sirve el micrófono del teclado.
 
 ## Qué incluye
+- **El respaldo dice cuántos archivos lleva (1.22.0, auditoría del 11/12/2026, hallazgo 12):** al descargar un respaldo, EVAU avisa «Se respaldaron X de Y archivos» y, si faltan, nombra cuáles (los que no están guardados en este aparato). También queda anotado en la bitácora. Antes se omitían en silencio.
 - **Guardián más completo (1.21.0, auditoría del 11/12/2026, hallazgo 11):** el Guardián 4D ahora también corre las pruebas de accesibilidad y de instalación y falla si alguna no pasa. La carpeta herramientas/salida (capturas que dejan las pruebas, 3.8 MB) ya no se guarda en el repositorio. Para los maestros no cambia nada en la app.
 - **Lectura en voz alta con voces del aparato (1.20.0, auditoría del 11/12/2026, hallazgo 10):** si el aparato tiene una voz en español propia, EVAU lee solo con ella y las voces por internet ni se ofrecen. Si solo hay voces por internet, antes de leer pregunta una vez por sesión, porque el texto se enviaría a la empresa que da la voz; con «No leer» no se envía nada.
 - **Respaldo automático antes de borrar (1.19.0, auditoría del 11/12/2026, hallazgo 9):** «Borrar todo» y «Cargar datos de ejemplo» descargan primero un respaldo con lo que hay en el aparato; si el respaldo no se puede descargar, no se borra nada. En un aparato con alumnos reales, Ajustes ya no ofrece «Cargar datos de ejemplo».

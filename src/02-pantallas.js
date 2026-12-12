@@ -506,13 +506,22 @@ async function respaldoAntes() {
   try { await exportarRespaldo(); return true; } catch (e) { aviso('No se pudo descargar el respaldo, así que no se borró nada.'); return false; }
 }
 async function exportarRespaldo() {
-  const archivos = {};
-  for (const m of [...DB.evidencias, ...DB.documentos]) { const b = await leerArchivo(m.id); if (b) archivos[m.id] = await aDataURL(b); }
+  const archivos = {}, todos = [...DB.evidencias, ...DB.documentos], faltan = [];
+  for (const m of todos) { const b = await leerArchivo(m.id); if (b) archivos[m.id] = await aDataURL(b); else faltan.push(m.nombre || 'archivo sin nombre'); }
   const texto = JSON.stringify({ app: 'EVAU', version: VERSION, fecha: hoy(), de: USUARIO ? USUARIO.nombre : '', datos: DB, archivos }), pass = contrasenaEquipo();
   descargar('EVAU_respaldo_' + archivoSeguro(USUARIO ? USUARIO.nombre : '') + '_' + hoy() + '.json', pass ? await cifrarRespaldo(texto, pass) : texto, 'application/json');
-  if (!pass) aviso('Este respaldo salió sin cifrar. Ponga la contraseña del equipo en Ajustes → Respaldo para que salga protegido.');
+  /* 1.22.0 (auditoría, hallazgo 12): se dice cuántos archivos van y cuáles faltan, en vez de omitirlos en silencio */
+  const cuenta = todos.length ? 'Se respaldaron ' + (todos.length - faltan.length) + ' de ' + todos.length + ' archivos.' : '';
+  const falta = faltan.length ? ' Faltan, porque no están guardados en este aparato: ' + faltan.slice(0, 3).map(x => '«' + x + '»').join(', ') + (faltan.length > 3 ? ' y ' + (faltan.length - 3) + ' más' : '') + '.' : '';
+  const sinCifrar = pass ? '' : ' Este respaldo salió sin cifrar. Ponga la contraseña del equipo en Ajustes → Respaldo para que salga protegido.';
+  if (cuenta || sinCifrar) avisoLargo((cuenta + falta + sinCifrar).trim(), faltan.length ? 9000 : sinCifrar ? 5000 : 3200);
   marcarRespaldo();
-  guardar('Descarga de respaldo');
+  guardar(faltan.length ? 'Descarga de respaldo (' + cuenta.toLowerCase().replace(/\.$/, '') + ')' : 'Descarga de respaldo');
+}
+/* Aviso que se lee con calma y no tapa los botones de abajo */
+function avisoLargo(msg, ms) {
+  const t = document.createElement('div'); t.className = 'toast aviso-respaldo'; t.setAttribute('role', 'status'); t.style.pointerEvents = 'none'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
 }
 async function leerRespaldo(file) {
   let o; try { o = JSON.parse(await file.text()); } catch (e) { throw errorRespaldo('«' + file.name + '» no es un respaldo válido de EVAU.'); }
