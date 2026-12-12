@@ -204,6 +204,19 @@ async def main():
             await B9.goto(URL + '#inicio'); await B9.goto(URL + '#ajustes'); await B9.wait_for_selector('#borrar')
             chk('hallazgo 9: con alumnos reales no aparece «Cargar datos de ejemplo» en Ajustes', await B9.locator('#demo').count() == 0)
             await cB.close()
+            # Hallazgo 10: la lectura en voz alta prefiere voces del aparato y pregunta si solo hay voces por internet
+            VOCES_FALSAS = """window.__dichos = []; Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+              getVoices: () => JSON.parse(localStorage.getItem('voces-prueba') || '[]'), speak(u) { window.__dichos.push(u.text); }, cancel() {}, speaking: false, pending: false } });"""
+            cV = await b.new_context(); await cV.add_init_script(VOCES_FALSAS); V = await cV.new_page(); V.on('pageerror', lambda e: errs.append('V: ' + str(e)))
+            await V.goto(URL); await V.evaluate("""localStorage.setItem('voces-prueba', JSON.stringify([{ name: 'Google español', lang: 'es-ES', localService: false }, { name: 'Paulina', lang: 'es-MX', localService: true }]))""")
+            await V.reload(); await V.wait_for_selector('#clave')
+            r10 = await V.evaluate("(() => { speechSynthesis.speak(new SpeechSynthesisUtterance('hola')); return { voces: speechSynthesis.getVoices().map(v => v.name).join(), dichos: window.__dichos.length, pregunta: !!document.querySelector('.aviso-voces') }; })()")
+            chk('hallazgo 10: con una voz del aparato, la voz por internet ni se ofrece y se lee sin preguntar', r10['voces'] == 'Paulina' and r10['dichos'] == 1 and not r10['pregunta'], str(r10))
+            await V.evaluate("""localStorage.setItem('voces-prueba', JSON.stringify([{ name: 'Google español', lang: 'es-ES', localService: false }]))"""); await V.reload(); await V.wait_for_selector('#clave')
+            await V.evaluate("speechSynthesis.speak(new SpeechSynthesisUtterance('dato de alumno'))"); await V.wait_for_selector('.aviso-voces')
+            antes = await V.evaluate('window.__dichos.length'); await V.click('.modal [data-no]'); await V.wait_for_timeout(200)
+            chk('hallazgo 10: si solo hay voces por internet, pregunta antes y «No leer» no envía nada', antes == 0 and await V.evaluate('window.__dichos.length') == 0 and await V.locator('.aviso-voces').count() == 0)
+            await cV.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:
