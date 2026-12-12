@@ -500,6 +500,11 @@ function ponerContrasenaEquipo() {
     guardarPreferencia(LLAVE_EQUIPO, o.c); pintar(); aviso('Listo: desde ahora los respaldos de este aparato salen cifrados.');
   }, '<p>La elige la maestra de apoyo y la dice de palabra a cada persona del equipo; no la mande por mensaje. Cada aparato la escribe aquí una sola vez. Sin esta contraseña nadie puede abrir los respaldos, ni EVAU: guárdela en un lugar seguro.</p>');
 }
+/* 1.19.0 (auditoría, hallazgo 9): antes de borrar o de cargar el ejemplo se descarga un respaldo. Si no se puede, no se borra nada. */
+async function respaldoAntes() {
+  if (!DB.alumnos.length && !DB.registros.length && !DB.documentos.length) return true;
+  try { await exportarRespaldo(); return true; } catch (e) { aviso('No se pudo descargar el respaldo, así que no se borró nada.'); return false; }
+}
 async function exportarRespaldo() {
   const archivos = {};
   for (const m of [...DB.evidencias, ...DB.documentos]) { const b = await leerArchivo(m.id); if (b) archivos[m.id] = await aDataURL(b); }
@@ -645,7 +650,8 @@ function vAjustes(v) {
   <li>Desde ahí, cada quien registra en su dispositivo. Cuando quiera compartir, descarga su respaldo y se lo pasa a la maestra de apoyo.</li>
   <li>La maestra de apoyo lo abre con «Combinar» y después comparte su propio respaldo, para que todos queden iguales.</li></ol>
   <p class="nota">No den de alta al mismo alumno en dos dispositivos distintos: saldría dos veces. No pasen los respaldos por WhatsApp: usen cable, memoria USB o un Drive compartido solo con el equipo.</p></details>
-  <div class="fila"><button class="sec" id="demo">Cargar datos de ejemplo</button><button class="peligro" id="borrar">Borrar todo</button></div>`)}</div>
+  <div class="fila">${conReales(DB) ? '' : '<button class="sec" id="demo">Cargar datos de ejemplo</button>'}<button class="peligro" id="borrar">Borrar todo</button></div>
+  <p class="nota">Antes de borrar todo, EVAU descarga un respaldo con lo que hay en este aparato.${conReales(DB) ? ' «Cargar datos de ejemplo» no aparece porque aquí hay alumnos reales.' : ''}</p>`)}</div>
   <div class="caja"><h2>Bitácora de acciones</h2><div class="tabla-scroll"><table><tr><th>Fecha y hora</th><th>Persona</th><th>Acción</th></tr>${DB.bitacora.slice(-40).reverse().map(b => `<tr><td>${esc(b.f)}</td><td>${esc(b.u)}</td><td>${esc(b.a)}</td></tr>`).join('')}</table></div></div>
   <p class="nota">EVAU versión ${VERSION}</p>`;
   const cu = [{ k: 'nombre', label: 'Nombre', req: 1 }, { k: 'rol', label: 'Función', tipo: 'select', req: 1, opciones: Object.entries(CAT.roles) }, { k: 'escuelas', label: 'Escuelas que atiende', tipo: 'checks', opciones: DB.escuelas.map(e => [e.id, e.nombre]), ayuda: 'Deje todas sin marcar si atiende todas las escuelas (por ejemplo, la maestra de comunicación, que es una sola para toda la USAER).' }];
@@ -663,8 +669,8 @@ function vAjustes(v) {
   v.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const x = porId('usuarios', b.dataset.u); formulario('Editar profesional', cu, x, o => { if (x.id === USUARIO.id && o.rol === 'direccion') { aviso('No puede quitarse su propio permiso de edición.'); return; } Object.assign(x, o); guardar('Edición de profesional'); montar(); }); });
   $('#imp').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) confirmar('Reemplazar todo borra la información actual de este dispositivo y deja solo la del respaldo. Si quiere juntar las dos, use «Combinar un respaldo».', () => importarRespaldo(f), 'Sí, reemplazar todo'); };
   $('#comb').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) combinarRespaldo(fs); };
-  $('#demo').onclick = () => confirmar('Cargar los datos de ejemplo reemplaza toda la información actual.', async () => { const uu = USUARIO.id; await borrarArchivos(); cargarEjemplo(); USUARIO = porId('usuarios', uu) || DB.usuarios[0]; await guardar('Carga de datos de ejemplo'); location.hash = '#inicio'; montar(); });
-  $('#borrar').onclick = () => confirmar('Se borrará TODA la información y las evidencias de este dispositivo. No se puede deshacer. Descargue antes un respaldo.', async () => { await borrarArchivos(); DB = estadoVacio(); calcularHuellas(); USUARIO = DB.usuarios[0]; await guardar('Borrado total'); location.hash = '#inicio'; montar(); }, 'Sí, borrar todo');
+  if ($('#demo')) $('#demo').onclick = () => confirmar('Cargar los datos de ejemplo reemplaza toda la información actual. Antes, EVAU descarga un respaldo de lo que hay.', async () => { if (!(await respaldoAntes())) return; const uu = USUARIO.id; await borrarArchivos(); cargarEjemplo(); USUARIO = porId('usuarios', uu) || DB.usuarios[0]; await guardar('Carga de datos de ejemplo'); location.hash = '#inicio'; montar(); });
+  $('#borrar').onclick = () => confirmar('Se borrará TODA la información y las evidencias de este dispositivo. Antes, EVAU descarga un respaldo con todo, por si hace falta recuperarlo.', async () => { if (!(await respaldoAntes())) return; await borrarArchivos(); DB = estadoVacio(); calcularHuellas(); USUARIO = DB.usuarios[0]; await guardar('Borrado total'); location.hash = '#inicio'; montar(); }, 'Sí, borrar todo');
 }
 
 /* 1.11.0: en celular, la tabla que no cabe a lo ancho (fuera de los documentos) se vuelve fichas con el nombre de cada columna */

@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.18.0)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.19.0)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -9,6 +9,7 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 - **Dictado por voz:** botón «🎙 Dictar» (Chrome o Edge, con internet y permiso de micrófono). Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. En cualquier celular también sirve el micrófono del teclado.
 
 ## Qué incluye
+- **Respaldo automático antes de borrar (1.19.0, auditoría del 11/12/2026, hallazgo 9):** «Borrar todo» y «Cargar datos de ejemplo» descargan primero un respaldo con lo que hay en el aparato; si el respaldo no se puede descargar, no se borra nada. En un aparato con alumnos reales, Ajustes ya no ofrece «Cargar datos de ejemplo».
 - **Los datos de ejemplo no se mezclan con los reales (1.18.0, auditoría del 11/12/2026, hallazgo 8):** los datos de ejemplo quedan marcados, y también se reconocen en respaldos de antes. «Combinar» no junta un respaldo de ejemplo con un aparato que tiene alumnos reales, ni un respaldo real con un aparato de ejemplo (para eso está «Reemplazar todo»). Si la misma persona del equipo trae otro nombre en el respaldo, EVAU lo avisa antes de combinar, porque puede ser otra persona.
 - **Respaldos alterados no meten código (1.17.0, auditoría del 11/12/2026, hallazgo 7):** al abrir un respaldo, EVAU solo acepta identificadores simples, escudos y fotos que vienen dentro del archivo y documentos sin código. Si los identificadores traen algo raro, el respaldo no se abre. Si un escudo o una parte de un documento no parece de EVAU, se quita, entra lo demás y EVAU dice cuántas partes quitó. Los archivos de evidencia solo se toman de dentro del respaldo, nunca de una dirección de internet.
 - **Clave y sesión más seguras (1.16.0, auditoría del 11/12/2026, hallazgo 6):** la pantalla de entrada ya no dice cuál es la clave inicial. Después de 5 claves equivocadas el aparato espera unos minutos antes de dejar intentar otra vez. Para reiniciar la clave de otra persona hay que escribir la propia, y esa persona ve al entrar «Su clave fue reiniciada por…». Si EVAU queda 10 minutos sin uso, la sesión se cierra sola (no mientras se dicta).
