@@ -193,6 +193,17 @@ async def main():
             chk('hallazgo 8: un aparato con alumnos reales no combina un respaldo de ejemplo', r8['realNoRecibeEjemplo'])
             chk('hallazgo 8: avisa si la misma persona del equipo trae otro nombre', r8['avisaOtroNombre'])
             await cE.close()
+            # Hallazgo 9: antes de «Borrar todo» se descarga un respaldo; con alumnos reales no se ofrece el ejemplo
+            cB = await b.new_context(accept_downloads=True); B9 = await cB.new_page(); B9.on('pageerror', lambda e: errs.append('B9: ' + str(e)))
+            await B9.goto(URL); await B9.wait_for_selector('#clave'); await B9.fill('#clave', '0000'); await B9.click('button[type=submit]'); await B9.click('#demo'); await B9.wait_for_selector('a.carpeta')
+            await B9.goto(URL + '#ajustes'); await B9.wait_for_selector('#borrar'); await B9.click('#borrar'); await B9.wait_for_selector('.modal button:not(.sec)')
+            async with B9.expect_download() as dl9: await B9.click('.modal button:not(.sec)')
+            nombre9 = (await dl9.value).suggested_filename; await B9.wait_for_timeout(500)
+            chk('hallazgo 9: «Borrar todo» descarga un respaldo antes de borrar', nombre9.startswith('EVAU_respaldo_') and await B9.evaluate('DB.alumnos.length') == 0, nombre9)
+            await B9.evaluate("""(async () => { const d = estadoVacio(); d.escuelas.push({ id: 'esc1', nombre: 'Primaria de prueba', cct: '99DPR9999X' }); d.alumnos.push({ id: 'al1', nombre: 'Alumno de prueba', escuelaId: 'esc1', grupoId: '', condicion: 'Discapacidad intelectual' }); DB = migrar(d); calcularHuellas(); USUARIO = DB.usuarios[0]; await guardar('prueba'); })()""")
+            await B9.goto(URL + '#inicio'); await B9.goto(URL + '#ajustes'); await B9.wait_for_selector('#borrar')
+            chk('hallazgo 9: con alumnos reales no aparece «Cargar datos de ejemplo» en Ajustes', await B9.locator('#demo').count() == 0)
+            await cB.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:
