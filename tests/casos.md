@@ -14,4 +14,4 @@
 | 8 | Aviso de respaldo | Último respaldo hace 7 días | Aparece el aviso en la portada | ✔ |
 | 9 | Almacenamiento lleno o bloqueado | Simular falla al guardar en IndexedDB | Mensaje claro de que NO se guardó | ✔ |
 | 10 | Documento oficial | Imprimir un plan de intervención | Carta, Arial 12, justificado, márgenes 1.27 cm, encabezado oficial | ✔ |
-| 11 | Sin internet | Modo avión con la app instalada | Abre y permite registrar; el dictado avisa que necesita internet | ✔ |
+| 11 | Sin internet | Modo avión con la app instalada | Abre y permite registrar; el dictado solo se enciende si el navegador reconoce la voz dentro del aparato; si no, avisa que el micrófono queda apagado | ✓ |
