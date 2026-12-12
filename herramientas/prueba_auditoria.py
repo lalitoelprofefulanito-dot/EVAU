@@ -217,6 +217,15 @@ async def main():
             antes = await V.evaluate('window.__dichos.length'); await V.click('.modal [data-no]'); await V.wait_for_timeout(200)
             chk('hallazgo 10: si solo hay voces por internet, pregunta antes y «No leer» no envía nada', antes == 0 and await V.evaluate('window.__dichos.length') == 0 and await V.locator('.aviso-voces').count() == 0)
             await cV.close()
+            # Hallazgo 12: el respaldo dice cuántos archivos lleva y cuáles faltan
+            cC = await b.new_context(accept_downloads=True); C12 = await cC.new_page(); C12.on('pageerror', lambda e: errs.append('C12: ' + str(e)))
+            await C12.goto(URL); await C12.wait_for_selector('#clave'); await C12.fill('#clave', '0000'); await C12.click('button[type=submit]'); await C12.click('#demo'); await C12.wait_for_selector('a.carpeta')
+            await C12.goto(URL + '#ajustes'); await C12.wait_for_selector('#exp')
+            async with C12.expect_download() as d12: await C12.click('#exp')
+            await d12.value; await C12.wait_for_selector('.aviso-respaldo')
+            t12 = await C12.inner_text('.aviso-respaldo'); n12 = await C12.evaluate('DB.documentos.length + DB.evidencias.length')
+            chk('hallazgo 12: al respaldar dice «se respaldaron X de Y archivos» y cuáles faltan', ('Se respaldaron 0 de %d archivos' % n12) in t12 and 'Faltan' in t12, t12)
+            await cC.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:
