@@ -661,10 +661,12 @@ function vAjustes(v) {
   <p class="nota">No den de alta al mismo alumno en dos dispositivos distintos: saldría dos veces. No pasen los respaldos por WhatsApp: usen cable, memoria USB o un Drive compartido solo con el equipo.</p></details>
   <div class="fila">${conReales(DB) ? '' : '<button class="sec" id="demo">Cargar datos de ejemplo</button>'}<button class="peligro" id="borrar">Borrar todo</button></div>
   <p class="nota">Antes de borrar todo, EVAU descarga un respaldo con lo que hay en este aparato.${conReales(DB) ? ' «Cargar datos de ejemplo» no aparece porque aquí hay alumnos reales.' : ''}</p>`)}</div>
+  ${cajaVozLocal()}
   <div class="caja"><h2>Bitácora de acciones</h2><div class="tabla-scroll"><table><tr><th>Fecha y hora</th><th>Persona</th><th>Acción</th></tr>${DB.bitacora.slice(-40).reverse().map(b => `<tr><td>${esc(b.f)}</td><td>${esc(b.u)}</td><td>${esc(b.a)}</td></tr>`).join('')}</table></div></div>
   <p class="nota">EVAU versión ${VERSION}</p>`;
   const cu = [{ k: 'nombre', label: 'Nombre', req: 1 }, { k: 'rol', label: 'Función', tipo: 'select', req: 1, opciones: Object.entries(CAT.roles) }, { k: 'escuelas', label: 'Escuelas que atiende', tipo: 'checks', opciones: DB.escuelas.map(e => [e.id, e.nombre]), ayuda: 'Deje todas sin marcar si atiende todas las escuelas (por ejemplo, la maestra de comunicación, que es una sola para toda la USAER).' }];
   $('#miclave').onclick = () => cambiarMiClave();
+  activarVozLocal();
   pintarInstalar();
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => reiniciarClave(porId('usuarios', b.dataset.reset)));
   $('#exp').onclick = exportarRespaldo;
