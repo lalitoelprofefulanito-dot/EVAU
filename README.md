@@ -1,4 +1,4 @@
-# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.23.0)
+# EVAU · Expediente Vivo de Atención USAER/UDEEI (versión 1.23.1)
 
 Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. Clave de acceso: **0000** hasta que cada persona cambie la suya.
 **En este repositorio público solo van datos ficticios de ejemplo:** los datos reales viven únicamente en los aparatos del equipo y en sus respaldos.
@@ -9,6 +9,7 @@ Aplicación web (PWA) para sustituir la carpeta física de la maestra de apoyo. 
 - **Dictado por voz:** botón «🎙 Dictar», solo cuando el navegador reconoce la voz dentro del aparato (Chrome actualizado; a veces hay que bajar el español una vez en Ajustes → «Dictado dentro del aparato»). El audio no sale a internet. Solo funciona en la dirección https (GitHub Pages), no abriendo el archivo. Donde no se puede, el micrófono de EVAU queda apagado y se puede usar el micrófono del teclado.
 
 ## Qué incluye
+- **1.23.1** · EVAU ya no pregunta por la voz al abrir: pregunta al primer toque o tecla, o al encender la voz. Así el navegador no se cierra al abrir EVAU.
 - **Dictado solo dentro del aparato (1.23.0, auditoría del 11/12/2026, hallazgo 3):** el 🎙 Dictar y el control por voz solo encienden el micrófono si el navegador reconoce español dentro del aparato (`SpeechRecognition.available` con `processLocally`). Antes el audio iba al servicio del navegador (en Chrome, a Google). Si no se puede, el micrófono de EVAU queda apagado y EVAU dice por qué; si el navegador puede pero le falta el español, Ajustes → «Dictado dentro del aparato» ofrece «Bajar el español». Un candado en `start()` cubre también los reconocedores del motor Voz Accesible, sin tocar su archivo.
 - **El respaldo dice cuántos archivos lleva (1.22.0, auditoría del 11/12/2026, hallazgo 12):** al descargar un respaldo, EVAU avisa «Se respaldaron X de Y archivos» y, si faltan, nombra cuáles (los que no están guardados en este aparato). También queda anotado en la bitácora. Antes se omitían en silencio.
 - **Guardián más completo (1.21.0, auditoría del 11/12/2026, hallazgo 11):** el Guardián 4D ahora también corre las pruebas de accesibilidad y de instalación y falla si alguna no pasa. La carpeta herramientas/salida (capturas que dejan las pruebas, 3.8 MB) ya no se guarda en el repositorio. Para los maestros no cambia nada en la app.

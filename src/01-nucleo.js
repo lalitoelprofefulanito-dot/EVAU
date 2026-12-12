@@ -1,6 +1,6 @@
 'use strict';
 /* EVAU · Expediente Vivo de Atención USAER/UDEEI · núcleo: utilidades, catálogos, almacenamiento y dictado */
-const VERSION = '1.23.0';
+const VERSION = '1.23.1';
 const CLAVE = '0000';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -530,6 +530,7 @@ function lugarParaDictar() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return { motivo: 'sinVoz' };
   if (location.protocol === 'file:' || window.isSecureContext === false) return { motivo: 'inseguro' };
+  if (VOZ_LOCAL.estado === 'sin-revisar') vozLocalLista();   // 1.23.1: si aún no se preguntó, se pregunta ahora
   if (VOZ_LOCAL.estado !== 'available') return { motivo: { 'sin-revisar': 'revisando', downloadable: 'descargable', downloading: 'descargable' }[VOZ_LOCAL.estado] || 'soloEnLinea' };
   return { SR };
 }
@@ -560,7 +561,11 @@ async function bajarVozLocal() {
   try { await SR.install({ langs: [VOZ_LOCAL.lang], processLocally: true }); } catch (e) { aviso('No se pudo bajar el español: ' + (e && e.message || 'error del navegador') + '.'); }
   return revisarVozLocal();
 }
-const VOZ_LOCAL_LISTA = revisarVozLocal();
+/* 1.23.1: EVAU ya no pregunta por la voz al abrir. Pregunta al primer toque o tecla (o al encender la voz),
+   porque algunos navegadores se cierran si se les pregunta sin que la persona haya hecho nada. */
+let VOZ_LOCAL_PROMESA = null;
+const vozLocalLista = () => VOZ_LOCAL_PROMESA || (VOZ_LOCAL_PROMESA = revisarVozLocal());
+['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { vozLocalLista(); }, { capture: true, once: true }));
 [window.SpeechRecognition, window.webkitSpeechRecognition].filter((C, i, a) => C && C.prototype && a.indexOf(C) === i).forEach(C => {
   const arrancarBase = C.prototype.start;
   C.prototype.start = function () {
