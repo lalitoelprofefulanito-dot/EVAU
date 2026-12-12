@@ -76,6 +76,13 @@ REEMPLAZAR = """(async () => {
   r.combinar = (document.querySelector('.modal') || {}).textContent.includes('audio dañado.m4a');
   return r;
 })()"""
+# Hallazgo 3: reconocedores falsos. LOCAL sabe reconocer dentro del aparato; NUBE es como los de antes (sin «available»).
+SR_FALSO = """window.__inicios = [];
+class SRFalso { get processLocally() { return !!this._pl; } set processLocally(v) { this._pl = v; }
+  start() { window.__inicios.push({ local: this.processLocally, lang: this.lang }); setTimeout(() => this.onstart && this.onstart(), 20); }
+  stop() { setTimeout(() => this.onend && this.onend(), 20); } }
+if (window.__modo === 'local') { SRFalso.available = async o => o.langs[0] === 'es-MX' ? 'available' : 'unavailable'; SRFalso.install = async () => true; }
+window.SpeechRecognition = window.webkitSpeechRecognition = SRFalso;"""
 
 async def main():
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8771', '--directory', str(RAIZ)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -226,6 +233,21 @@ async def main():
             t12 = await C12.inner_text('.aviso-respaldo'); n12 = await C12.evaluate('DB.documentos.length + DB.evidencias.length')
             chk('hallazgo 12: al respaldar dice «se respaldaron X de Y archivos» y cuáles faltan', ('Se respaldaron 0 de %d archivos' % n12) in t12 and 'Faltan' in t12, t12)
             await cC.close()
+            # Hallazgo 3: el micrófono solo se enciende si el navegador reconoce la voz dentro del aparato
+            for modo in ('local', 'nube'):
+                cx = await b.new_context(); await cx.add_init_script(f"window.__modo = '{modo}';" + SR_FALSO); V = await cx.new_page(); V.on('pageerror', lambda e: errs.append('V: ' + str(e)))
+                await V.goto(URL); await V.fill('#clave', '0000'); await V.click('button[type=submit]'); await V.click('#demo'); await V.wait_for_selector('a.carpeta')
+                await V.goto(URL + '#alumno/a3/historial'); await V.wait_for_selector('.registro'); await V.click('#fab'); await V.wait_for_timeout(700)
+                ini = await V.evaluate('window.__inicios'); est = await V.inner_text('.modal')
+                if modo == 'local':
+                    chk('hallazgo 3: con reconocimiento dentro del aparato, el dictado se enciende con processLocally', len(ini) >= 1 and all(x['local'] for x in ini) and ini[0]['lang'] == 'es-MX', str(ini))
+                else:
+                    chk('hallazgo 3: si el navegador mandaría el audio a internet, el dictado no se enciende y lo dice', ini == [] and 'cuidar los datos de los niños' in est, est[:200])
+                    rec = await V.evaluate("(async () => { const r = new SpeechRecognition(); let e = ''; r.onerror = x => e = x.error; r.start(); await new Promise(z => setTimeout(z, 50)); return e + ' ' + window.__inicios.length; })()")
+                    chk('hallazgo 3: candado: ningún reconocedor arranca si no es dentro del aparato', rec == 'service-not-allowed 0', rec)
+                    await V.goto(URL + '#ajustes'); await V.wait_for_selector('#voz-local')
+                    chk('hallazgo 3: Ajustes explica que el micrófono de EVAU queda apagado', 'queda apagado' in await V.inner_text('#voz-local'))
+                await cx.close()
             chk('sin errores de JavaScript', not errs, '; '.join(errs[:3]))
             await b.close()
     finally:
