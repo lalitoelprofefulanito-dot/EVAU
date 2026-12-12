@@ -523,8 +523,38 @@ async function leerRespaldo(file) {
     o = abierto;
   }
   if (!o || o.app !== 'EVAU' || !o.datos || !Array.isArray(o.datos.alumnos)) throw errorRespaldo('«' + file.name + '» no es un respaldo válido de EVAU.');
+  if (!limpiarRespaldo(o)) throw errorRespaldo('«' + file.name + '» trae datos que EVAU no reconoce y no se abrió, para cuidar este aparato. Pida un respaldo nuevo a quien lo hizo.');
   return o;
 }
+/* 1.17.0 (auditoría, hallazgo 7): de un respaldo solo entran identificadores simples, imágenes y archivos incrustados (data:)
+   y documentos sin código. Identificadores raros: no se abre. Lo demás raro se quita y se cuenta en o.quitados. */
+const ID_SIMPLE = /^[A-Za-z0-9_-]{1,64}$/, IMG_DATA = /^data:image\/[\w.+-]+(;[\w.=+-]+)*;base64,[A-Za-z0-9+/=\s]*$/i, ARCH_DATA = /^data:[\w.+/=;-]*,/i;
+function idsSimples(x, k) {
+  if (Array.isArray(x)) return x.every(v => typeof v === 'string' && (k === 'escuelas' || /Ids$/.test(k)) ? ID_SIMPLE.test(v) : idsSimples(v, ''));
+  if (!x || typeof x !== 'object') return true;
+  return Object.keys(x).every(c => c === '_m' || (typeof x[c] === 'string' && (c === 'id' || /Id$/.test(c)) ? ID_SIMPLE.test(x[c]) || x[c] === '' : true) && idsSimples(x[c], c));
+}
+function limpiarDocumento(html) {
+  const d = new DOMParser().parseFromString('<body>' + html, 'text/html'); let n = 0;
+  d.body.querySelectorAll('script,iframe,frame,frameset,object,embed,link,meta,base,form,style,svg,math,template,noscript,applet,portal').forEach(e => { e.remove(); n++; });
+  d.body.querySelectorAll('*').forEach(e => [...e.attributes].forEach(a => {
+    const nom = a.name.toLowerCase(), val = a.value.trim();
+    const malo = nom.startsWith('on') || ['formaction', 'srcdoc', 'action', 'xlink:href', 'poster', 'background'].includes(nom)
+      || (nom === 'src' && !IMG_DATA.test(val)) || (nom === 'href' && !/^#[\w-]*$/.test(val)) || (nom === 'style' && /url\s*\(|expression|@import|javascript:/i.test(val));
+    if (malo) { e.removeAttribute(a.name); n++; }
+  }));
+  return { html: n ? d.body.innerHTML : html, n };
+}
+function limpiarRespaldo(o) {
+  const d = o.datos; let n = 0;
+  if (!idsSimples(d, '') || ['planes', 'valoraciones', 'comunicacion', 'psicologia', 'apoyo'].some(k => d[k] && typeof d[k] === 'object' && !Object.keys(d[k]).every(id => ID_SIMPLE.test(id)))) return false;
+  if (d.usaer) ['logoIzq', 'logoDer', 'logoExtra'].forEach(k => { if (d.usaer[k] && !(typeof d.usaer[k] === 'string' && IMG_DATA.test(d.usaer[k]))) { d.usaer[k] = ''; n++; } });
+  (Array.isArray(d.informes) ? d.informes : []).forEach(inf => { if (inf && typeof inf.html === 'string') { const r = limpiarDocumento(inf.html); inf.html = r.html; n += r.n; } });
+  const a = o.archivos && typeof o.archivos === 'object' ? o.archivos : {};
+  Object.keys(a).forEach(id => { if (!ID_SIMPLE.test(id)) { delete a[id]; n++; } });   // los que no vienen incrustados los rechaza aBlob y se avisan con su nombre
+  o.quitados = n; return true;
+}
+const TEXTO_QUITADOS = n => n ? (n === 1 ? ' Se quitó 1 parte' : ' Se quitaron ' + n + ' partes') + ' que no parecía' + (n === 1 ? '' : 'n') + ' de EVAU (imágenes, enlaces o código de afuera).' : '';
 /* Combinar: junta lo del respaldo con lo de este dispositivo. Primero muestra qué va a entrar. */
 async function combinarRespaldo(files) {
   files = Array.isArray(files) ? files : [files];
@@ -549,8 +579,8 @@ async function combinarRespaldo(files) {
     }
     USUARIO = porId('usuarios', u) || USUARIO; calcularHuellas();
     await guardar(partes.length === 1 ? 'Combinación del respaldo' + (partes[0].o.de ? ' de ' + partes[0].o.de : '') : 'Combinación de ' + partes.length + ' respaldos'); montar();
-    const hecho = partes.length === 1 ? 'Respaldo combinado.' : partes.length + ' respaldos combinados.';
-    if (fallidos.length) avisoArchivos(hecho, fallidos); else aviso(hecho);
+    const quit = partes.reduce((t, p) => t + (p.o.quitados || 0), 0), hecho = (partes.length === 1 ? 'Respaldo combinado.' : partes.length + ' respaldos combinados.') + TEXTO_QUITADOS(quit);
+    if (fallidos.length || quit) avisoArchivos(hecho, fallidos); else aviso(hecho);
   };
 }
 async function importarRespaldo(file) {
@@ -564,10 +594,14 @@ async function importarRespaldo(file) {
       DB = antes; USUARIO = quien; calcularHuellas();
       avisoArchivos('No se pudo reemplazar: este aparato quedó exactamente como estaba. Revise que tenga espacio libre e intente de nuevo.', []); return;
     }
-    montar(); if (fallidos.length) avisoArchivos('Respaldo restaurado.', fallidos); else aviso('Respaldo restaurado.');
+    montar(); if (fallidos.length || o.quitados) avisoArchivos('Respaldo restaurado.' + TEXTO_QUITADOS(o.quitados), fallidos); else aviso('Respaldo restaurado.');
   } catch (e) { aviso(e.paraMaestra || 'Ese archivo no es un respaldo válido de EVAU.'); }
 }
-const aBlob = async u => (await fetch(u)).blob();
+const aBlob = async u => {
+  if (typeof u !== 'string' || !ARCH_DATA.test(u)) throw new Error('no incrustado');
+  const b = await (await fetch(u)).blob();
+  return /html|xml|javascript|ecmascript/i.test(b.type) ? new Blob([b], { type: 'application/octet-stream' }) : b;
+};
 const nombreArchivo = id => { const x = porId('evidencias', id) || porId('documentos', id); return x ? x.nombre : 'archivo ' + id; };
 /* Aviso que no se va solo: lo que no se pudo copiar se dice siempre, con nombre */
 function avisoArchivos(texto, fallidos) {
