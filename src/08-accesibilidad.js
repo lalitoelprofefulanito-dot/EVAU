@@ -40,7 +40,7 @@ function panelAccesibilidad() {
 function activarPanelAcc() {
   const b = $('#acc-voz'); if (!b) return;
   b.onclick = async () => {   // 1.23.0: solo se enciende si el navegador reconoce la voz dentro del aparato
-    await VOZ_LOCAL_LISTA;
+    await vozLocalLista();
     if (!prefAcc().voz) { const l = lugarParaDictar(); if (!l.SR) { aviso(MSG_VOZ[l.motivo]); return; } }
     iniciarVozEVAU(); VozAccesible.alternar();
   };
@@ -132,7 +132,7 @@ function iniciarVozEVAU() {
       { nombre: 'Pedir', patron: s => !!USUARIO && VERBOS_EVAU.test(s), hacer: (m, s, t) => pedirAEVAU(t) ? true : false }
     ]
   });
-  if (p.voz) VOZ_LOCAL_LISTA.then(() => { const l = lugarParaDictar(); if (l.SR) VozAccesible.encender(); else aviso(MSG_VOZ[l.motivo]); });
+  if (p.voz) vozLocalLista().then(() => { const l = lugarParaDictar(); if (l.SR) VozAccesible.encender(); else aviso(MSG_VOZ[l.motivo]); });
 }
 /* Ajustes → «Dictado dentro del aparato»: dice si este navegador puede y, si hace falta, baja el español */
 const TEXTO_VOZ_LOCAL = {
@@ -146,7 +146,7 @@ const TEXTO_VOZ_LOCAL = {
 function cajaVozLocal() { return `<div class="caja" id="voz-local"><h2>Dictado dentro del aparato</h2><p id="voz-local-t">${esc(TEXTO_VOZ_LOCAL[VOZ_LOCAL.estado] || TEXTO_VOZ_LOCAL.unavailable)}</p>${VOZ_LOCAL.estado === 'downloadable' ? '<button class="sec" id="voz-bajar">Bajar el español</button>' : ''}<p class="nota">${esc(AVISO_AUDIO)}</p></div>`; }
 function activarVozLocal() {
   const repintar = () => { const c = $('#voz-local'); if (c) { c.outerHTML = cajaVozLocal(); activarVozLocal(); } };
-  if (VOZ_LOCAL.estado === 'sin-revisar') VOZ_LOCAL_LISTA.then(repintar);
+  if (VOZ_LOCAL.estado === 'sin-revisar') vozLocalLista().then(repintar);
   const b = $('#voz-bajar'); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Bajando…'; await bajarVozLocal(); repintar(); };
 }
 
