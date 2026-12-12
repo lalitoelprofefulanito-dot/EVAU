@@ -15,6 +15,7 @@ def chk(n, c, extra=''):
 FAKE_SR = """
 window.__frases = []; window.__error = null; window.__inicios = 0;
 class FakeSR { constructor(){ this.lang=''; }
+  get processLocally(){ return !!this._pl; } set processLocally(v){ this._pl = v; } static async available(){ return 'available'; } static async install(){ return true; }
   start(){ const fr = window.__frases.splice(0), err = window.__error; window.__error = null; window.__inicios++;
     setTimeout(()=>{ if (this._fin) return; this.onstart && this.onstart();
       if (err) { this.onerror && this.onerror({error: err}); setTimeout(()=>this._end(), 50); return; }
